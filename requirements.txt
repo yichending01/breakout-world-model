@@ -1,0 +1,6 @@
+# torch: install the CUDA build first, see README
+torch
+gymnasium[atari]
+opencv-python
+numpy
+wandb
