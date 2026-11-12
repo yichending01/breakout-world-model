@@ -18,7 +18,7 @@ for _ in range(100):
     if terminated or truncated:
         obs, info = env.reset()
 print("100 steps ok. Frame:", obs.shape, obs.dtype)
-print("Actions:", env.unwrapped.get_action_meanings())
+print("Actions:", env.unwrapped.get_action_meanings()) # pyright: ignore[reportAttributeAccessIssue]
 env.close()
 
 # (3) one raw frame and its 64x64 version

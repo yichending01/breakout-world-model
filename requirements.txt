@@ -4,3 +4,6 @@ gymnasium[atari]
 opencv-python
 numpy
 wandb
+
+# tests
+pytest
