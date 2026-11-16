@@ -46,11 +46,55 @@ class NoiseEmbedding(nn.Module):
         self.register_buffer("freqs", torch.randn(v_size // 2))
         self.mlp = nn.Sequential(nn.Linear(v_size, v_size), nn.SiLU(), nn.Linear(v_size, v_size))
 
-    def forward(self, c):
-        c = c[:, None]
-        angles = c * self.freqs * 2 * math.pi
+    def forward(self, c_noise):
+        c_noise = c_noise[:, None]
+        angles = c_noise * self.freqs * 2 * math.pi
         cos = torch.cos(angles)
         sin = torch.sin(angles)
         waves = torch.cat([cos, sin], dim=1)
         v = self.mlp(waves)
         return v
+
+
+class UNet(nn.Module):
+    def __init__(self, in_channels, out_channels, hidden_channels, v_size):
+        super().__init__()
+        self.noise_embedding = NoiseEmbedding(v_size)
+        self.first_conv = nn.Conv2d(in_channels, hidden_channels, kernel_size=3, padding=1)
+        self.down_blocks = nn.ModuleList([
+            nn.ModuleList([ResidualBlock(hidden_channels, hidden_channels, v_size) for _ in range(2)]) for _ in range(4)
+        ])
+        self.down_convs = nn.ModuleList([nn.Conv2d(hidden_channels, hidden_channels, kernel_size=3, padding=1, stride=2) for _ in range(3)])
+        self.middle_blocks = nn.ModuleList([ResidualBlock(hidden_channels, hidden_channels, v_size) for _ in range(2)])
+        self.up_blocks = nn.ModuleList([
+            nn.ModuleList([ResidualBlock(hidden_channels * 2, hidden_channels, v_size), ResidualBlock(hidden_channels, hidden_channels, v_size)]) for _ in range(4)
+        ])
+        self.up_convs = nn.ModuleList([nn.Conv2d(hidden_channels, hidden_channels, kernel_size=3, padding=1) for _ in range(3)])
+        self.last_conv = nn.Conv2d(hidden_channels, out_channels, kernel_size=3, padding=1)
+
+    def forward(self, x, c_noise):
+        v = self.noise_embedding(c_noise)
+        x = self.first_conv(x)
+        skips = []
+
+        for level, level_blocks in enumerate(self.down_blocks):
+            for block in level_blocks:
+                x = block(x, v)
+            skips.append(x)
+            if level < len(self.down_convs):
+                x = self.down_convs[level](x)
+
+        for block in self.middle_blocks:
+            x = block(x, v)
+
+        for level, level_blocks in enumerate(self.up_blocks):
+            x = torch.cat([x, skips.pop()], dim=1)
+            for block in level_blocks:
+                x = block(x, v)
+            if level < len(self.up_convs):
+                x = F.interpolate(x, scale_factor=2, mode="nearest")
+                x = self.up_convs[level](x)
+
+        x = self.last_conv(x)
+
+        return x
