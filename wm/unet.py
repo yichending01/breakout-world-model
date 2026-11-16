@@ -38,3 +38,19 @@ class ResidualBlock(nn.Module):
         h = F.silu(h)
         h = conv(h)
         return h
+
+
+class NoiseEmbedding(nn.Module):
+    def __init__(self, v_size):
+        super().__init__()
+        self.register_buffer("freqs", torch.randn(v_size // 2))
+        self.mlp = nn.Sequential(nn.Linear(v_size, v_size), nn.SiLU(), nn.Linear(v_size, v_size))
+
+    def forward(self, c):
+        c = c[:, None]
+        angles = c * self.freqs * 2 * math.pi
+        cos = torch.cos(angles)
+        sin = torch.sin(angles)
+        waves = torch.cat([cos, sin], dim=1)
+        v = self.mlp(waves)
+        return v
