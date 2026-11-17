@@ -1,0 +1,30 @@
+"""EDM Euler sampler: noise level constructor and sample function."""
+
+import torch
+
+from wm import edm
+
+SAMPLER_SIGMA_MAX = 5
+SAMPLER_SIGMA_MIN = 0.002
+RHO = 7
+ROUNDS = 3
+
+
+def noise_levels(rounds=ROUNDS):
+    levels = []
+    for i in range(rounds):
+        levels.append((SAMPLER_SIGMA_MAX ** (1 / RHO) + (i / (rounds - 1)) * (SAMPLER_SIGMA_MIN ** (1 / RHO) - SAMPLER_SIGMA_MAX ** (1 / RHO))) ** RHO)
+    levels.append(0)
+    return levels
+
+
+@torch.no_grad()
+def sample(unet, batch_size, device, rounds=ROUNDS):
+    levels = noise_levels(rounds)
+    noisy = torch.randn(batch_size, 3, 64, 64, device=device) * levels[0]
+    for i in range(rounds):
+        sigma = torch.full((batch_size,), levels[i], device=device)
+        denoised = edm.denoise(unet, noisy, sigma)
+        keep = levels[i + 1] / levels[i]
+        noisy = keep * noisy + (1 - keep) * denoised
+    return noisy
