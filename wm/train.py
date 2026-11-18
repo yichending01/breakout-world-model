@@ -1,21 +1,29 @@
-"""Train the U-Net denoiser with the EDM loss.
+"""Train the world model: a U-Net that denoises the next frame, given the 4 frames and 4 actions before it.
 
-    python -m wm.train --run single_frame --updates 10000
-    python -m wm.train --run single_frame --updates 100000 --resume     # carry on from latest.pt
+    python -m wm.train --run pixel_v1 --updates 50000
+    python -m wm.train --run pixel_v1 --updates 100000 --resume     # carry on from latest.pt
 
 Everything for a run goes in checkpoints/<run>/:
-    latest.pt, step_0002000.pt, ...   weights, optimizer state and the settings used
+    latest.pt, step_0010000.pt, ...   weights, optimizer state and the settings used
     log.csv                           step, loss, learning rate, seconds
-    preview_0001000.png, ...          clean / noisy / denoised rows at three noise levels
+    preview_0001000.png, ...          one column per fixed window from the dataset, 9 rows:
+                                        1    the frame before (the newest of the 4 past frames)
+                                        2    the real next frame
+                                        3-8  noisy and denoised, at sigma 0.3, 1 and 5 (edm.denoise once)
+                                        9    the next frame sampled from pure static (sampler.sample)
+    rollout_0002000.png, ...          4 recorded clips, two rows each: what the real game showed,
+                                      and the model's rollout from the same 4 start frames and the
+                                      same actions, at every 4th step of 32
 
-The previews use edm.denoise once on a noisy real frame. They show whether the
-network is learning to clean frames up; they are not samples from pure static.
+The preview and rollout images always use the same windows, clips and static, so two
+steps of a run, or two runs, can be compared frame by frame.
 
 Optimizer settings follow DIAMOND's denoiser config: AdamW, lr 1e-4, weight decay
 1e-2, gradient norm clipped at 1, 100 warm-up updates.
 """
 
 import argparse
+import contextlib
 import csv
 import math
 import time
@@ -25,13 +33,21 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, RandomSampler
 
-from wm import edm
-from wm.dataset import WindowDataset, to_uint8
+from wm import edm, rollout, sampler
+from wm.dataset import WindowDataset, rollout_clips, to_uint8
 from wm.frame_grid import make_grid, save_png
 from wm.unet import UNet
 
+CONTEXT = 4  # past frames and past actions per window; settled in the plan
+IN_CHANNELS = 3 * (CONTEXT + 1)  # the noisy next frame stacked with the past frames
+
 PREVIEW_SIGMAS = (0.3, 1.0, 5.0)
 PREVIEW_FRAMES = 8
+PREVIEW_SEED = 1234  # static for the sampled row and the rollouts, the same at every step
+
+ROLLOUT_CLIPS = 4
+ROLLOUT_STEPS = 32  # about 2 seconds of play at frame-skip 4
+ROLLOUT_SHOW_EVERY = 4  # steps 4, 8, ..., 32 go in the image
 
 
 def build_unet(settings: dict) -> UNet:
@@ -39,9 +55,21 @@ def build_unet(settings: dict) -> UNet:
     return UNet(settings["in_channels"], settings["out_channels"], settings["hidden_channels"], settings["v_size"])
 
 
+def require_world_model(checkpoint: dict, path: str | Path) -> None:
+    """Stop with a clear message on a checkpoint from the single-frame model of session 2."""
+    in_channels = checkpoint["unet_settings"]["in_channels"]
+    if in_channels != IN_CHANNELS:
+        raise SystemExit(
+            f"{path} holds a U-Net with {in_channels} input channels: the single-frame model from session 2. "
+            f"The U-Net now takes {IN_CHANNELS} channels and the past actions, so it cannot load those weights. "
+            "Check out commit 552a7f9 to use that checkpoint."
+        )
+
+
 def load_checkpoint(path: str | Path, device: str = "cpu") -> tuple[UNet, dict]:
     """Rebuild the U-Net saved at `path`. Returns it in eval mode, with the whole checkpoint dict."""
     checkpoint = torch.load(path, map_location=device, weights_only=False)
+    require_world_model(checkpoint, path)
     unet = build_unet(checkpoint["unet_settings"]).to(device)
     unet.load_state_dict(checkpoint["unet"])
     return unet.eval(), checkpoint
@@ -62,30 +90,72 @@ def batches(dataset: WindowDataset, batch_size: int, count: int, workers: int, s
     )
 
 
-def make_preview_inputs(dataset: WindowDataset, device: str) -> list[tuple[float, torch.Tensor, torch.Tensor]]:
-    """Fixed clean frames and fixed noisy versions of them, so previews are comparable across steps."""
+@contextlib.contextmanager
+def fixed_seed(seed: int):
+    """Draw random numbers from `seed` inside the block, then put the generators back as they were.
+
+    Lets the previews use the same static every time without disturbing the training stream.
+    """
+    cpu_state = torch.random.get_rng_state()
+    cuda_state = torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
+    torch.manual_seed(seed)
+    try:
+        yield
+    finally:
+        torch.random.set_rng_state(cpu_state)
+        if cuda_state is not None:
+            torch.cuda.set_rng_state_all(cuda_state)
+
+
+def make_preview_inputs(dataset: WindowDataset, device: str) -> dict:
+    """Fixed windows from the dataset and fixed noisy versions of their next frames."""
     picks = np.linspace(0, len(dataset) - 1, PREVIEW_FRAMES).astype(int)
-    clean = torch.stack([dataset[int(i)]["frames"][-1] for i in picks]).to(device)
-    inputs = []
-    for sigma_value in PREVIEW_SIGMAS:
-        sigma = torch.full((len(clean),), sigma_value, device=device)
-        inputs.append((sigma_value, clean, edm.add_noise(clean, sigma)))
-    return inputs
+    items = [dataset[int(i)] for i in picks]
+    frames = torch.stack([item["frames"] for item in items]).to(device)  # (N, 5, 3, 64, 64)
+    clean = frames[:, -1]
+    with fixed_seed(PREVIEW_SEED):
+        noisy = [edm.add_noise(clean, torch.full((len(clean),), sigma, device=device)) for sigma in PREVIEW_SIGMAS]
+    return {
+        "past": frames[:, :-1],  # (N, 4, 3, 64, 64)
+        "clean": clean,  # (N, 3, 64, 64)
+        "actions": torch.stack([item["actions"] for item in items]).to(device),  # (N, 4)
+        "noisy": noisy,  # one (N, 3, 64, 64) per PREVIEW_SIGMAS
+    }
 
 
 @torch.no_grad()
-def save_preview(unet: UNet, inputs, path: Path) -> None:
-    """Three rows per noise level: clean, noisy, denoised."""
+def save_preview(unet: UNet, inputs: dict, path: Path) -> None:
+    """Rows: frame before, real next frame, noisy and denoised per noise level, sampled from static."""
     was_training = unet.training
     unet.eval()
-    rows = []
-    for sigma_value, clean, noisy in inputs:
+    past, clean, actions = inputs["past"], inputs["clean"], inputs["actions"]
+    rows = [past[:, -1], clean]
+    for sigma_value, noisy in zip(PREVIEW_SIGMAS, inputs["noisy"]):
         sigma = torch.full((len(clean),), sigma_value, device=clean.device)
-        denoised = edm.denoise(unet, noisy, sigma)
-        rows += [clean, noisy, denoised]
+        rows += [noisy, edm.denoise(unet, noisy, sigma, past, actions)]
+    with fixed_seed(PREVIEW_SEED):
+        rows.append(sampler.sample(unet, past, actions))
     unet.train(was_training)
     frames = to_uint8(torch.cat(rows)).permute(0, 2, 3, 1).cpu().numpy()
     save_png(path, make_grid(frames, cols=PREVIEW_FRAMES, scale=3))
+
+
+@torch.no_grad()
+def save_rollout_preview(unet: UNet, clips: tuple[torch.Tensor, torch.Tensor], path: Path) -> None:
+    """Two rows per clip: the real game, then the model's rollout, at every ROLLOUT_SHOW_EVERY-th step."""
+    was_training = unet.training
+    unet.eval()
+    frames, actions = clips  # (N, steps + 4, 3, 64, 64), (N, steps + 3)
+    with fixed_seed(PREVIEW_SEED):
+        generated = rollout.rollout(unet, frames[:, :CONTEXT], actions)  # (N, steps, 3, 64, 64)
+    unet.train(was_training)
+    real = frames[:, CONTEXT:]
+    shown = slice(ROLLOUT_SHOW_EVERY - 1, None, ROLLOUT_SHOW_EVERY)
+    rows = []
+    for clip in range(len(frames)):
+        rows += [real[clip, shown], generated[clip, shown]]
+    images = to_uint8(torch.cat(rows)).permute(0, 2, 3, 1).cpu().numpy()
+    save_png(path, make_grid(images, cols=ROLLOUT_STEPS // ROLLOUT_SHOW_EVERY, scale=3))
 
 
 def save_checkpoint(path: Path, unet, optimizer, scaler, step: int, unet_settings: dict, args) -> None:
@@ -117,9 +187,9 @@ def train(args) -> None:
     torch.manual_seed(args.seed)
     torch.backends.cudnn.benchmark = True
 
-    # context=0: single frames, no history and no actions (session 2).
-    dataset = WindowDataset(args.data, context=0, in_memory=args.in_memory)
-    unet_settings = {"in_channels": 3, "out_channels": 3, "hidden_channels": 64, "v_size": 256}
+    # Each item is 5 frames in a row and the 4 actions between them: 4 past frames, then the frame to predict.
+    dataset = WindowDataset(args.data, context=CONTEXT, in_memory=args.in_memory)
+    unet_settings = {"in_channels": IN_CHANNELS, "out_channels": 3, "hidden_channels": 64, "v_size": 256}
     unet = build_unet(unet_settings).to(device)
     optimizer = torch.optim.AdamW(unet.parameters(), lr=args.lr, weight_decay=args.weight_decay, eps=1e-8)
     scaler = torch.amp.GradScaler(device, enabled=args.amp)
@@ -127,6 +197,7 @@ def train(args) -> None:
     step = 0
     if args.resume:
         checkpoint = torch.load(latest, map_location=device, weights_only=False)
+        require_world_model(checkpoint, latest)
         unet.load_state_dict(checkpoint["unet"])
         optimizer.load_state_dict(checkpoint["optimizer"])
         scaler.load_state_dict(checkpoint["scaler"])
@@ -136,7 +207,7 @@ def train(args) -> None:
         raise SystemExit(f"The run is already at update {step:,}; --updates {args.updates:,} leaves nothing to do.")
 
     weights = sum(p.numel() for p in unet.parameters())
-    print(f"{device}, {weights:,} weights, {len(dataset):,} frames, batch {args.batch_size}, "
+    print(f"{device}, {weights:,} weights, {len(dataset):,} windows, batch {args.batch_size}, "
           f"updates {step:,} -> {args.updates:,}, run dir {run_dir}")
 
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -148,6 +219,8 @@ def train(args) -> None:
         log.writerow(["step", "loss", "lr", "seconds"])
 
     preview_inputs = make_preview_inputs(dataset, device)
+    clip_frames, clip_actions = rollout_clips(dataset, ROLLOUT_STEPS, ROLLOUT_CLIPS)
+    clips = (clip_frames.to(device), clip_actions.to(device))
     if step == 0:
         save_preview(unet, preview_inputs, run_dir / "preview_0000000.png")
 
@@ -160,14 +233,16 @@ def train(args) -> None:
 
     try:
         for batch in loader:
-            frames = batch["frames"][:, -1].to(device, non_blocking=True)  # (B, 3, 64, 64) in [-1, 1]
+            frames = batch["frames"].to(device, non_blocking=True)  # (B, 5, 3, 64, 64) in [-1, 1]
+            actions = batch["actions"].to(device, non_blocking=True)  # (B, 4); actions[:, 3] produced frames[:, 4]
+            past_frames, next_frame = frames[:, :-1], frames[:, -1]
 
             warmup = min(1.0, (step + 1) / args.warmup)
             for group in optimizer.param_groups:
                 group["lr"] = args.lr * warmup
 
             with torch.autocast(device, dtype=torch.float16, enabled=args.amp):
-                loss = edm.edm_loss(unet, frames)
+                loss = edm.edm_loss(unet, next_frame, past_frames, actions)
 
             if not math.isfinite(loss.item()):
                 raise SystemExit(f"Loss became {loss.item()} at update {step:,}. Stopping; latest.pt is the last good save.")
@@ -195,6 +270,9 @@ def train(args) -> None:
             if step % args.preview_every == 0 or step == args.updates:
                 save_preview(unet, preview_inputs, run_dir / f"preview_{step:07d}.png")
 
+            if step % args.rollout_every == 0 or step == args.updates:
+                save_rollout_preview(unet, clips, run_dir / f"rollout_{step:07d}.png")
+
             if step % args.checkpoint_every == 0 or step == args.updates:
                 save_checkpoint(latest, unet, optimizer, scaler, step, unet_settings, args)
                 if step % args.keep_every == 0 or step == args.updates:
@@ -205,7 +283,7 @@ def train(args) -> None:
     finally:
         log_file.close()
 
-    print(f"Done at update {step:,}. Checkpoints, log.csv and previews are in {run_dir}")
+    print(f"Done at update {step:,}. Checkpoints, log.csv, previews and rollouts are in {run_dir}")
 
 
 def main() -> None:
@@ -225,6 +303,7 @@ def main() -> None:
     parser.add_argument("--in-memory", action="store_true", help="load all frames into RAM (3.7 GB) instead of reading from disk")
     parser.add_argument("--log-every", type=int, default=100)
     parser.add_argument("--preview-every", type=int, default=1000)
+    parser.add_argument("--rollout-every", type=int, default=2000, help="how often a rollout image is saved")
     parser.add_argument("--checkpoint-every", type=int, default=1000, help="how often latest.pt is rewritten")
     parser.add_argument("--keep-every", type=int, default=10_000, help="how often a numbered checkpoint is kept")
     parser.add_argument("--seed", type=int, default=0)

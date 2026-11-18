@@ -4,8 +4,8 @@ This measures speed only. The data is random and the loss is a plain squared
 error against a random target, not the EDM loss; one update costs the same
 either way, because the time goes into the U-Net's forward and backward pass.
 
-    python -m wm.time_updates
-    python -m wm.time_updates --in-channels 15     # session 3 input
+    python -m wm.time_updates                      # 15 input channels: noisy frame + 4 past frames
+    python -m wm.time_updates --in-channels 3      # the single-frame input of session 2
 """
 
 import argparse
@@ -26,11 +26,12 @@ def time_updates(device: str, in_channels: int, batch_size: int, updates: int, a
 
     x = torch.randn(batch_size, in_channels, 64, 64, device=device)
     c_noise = torch.randn(batch_size, device=device)
+    actions = torch.randint(0, 4, (batch_size, 4), device=device)
     target = torch.randn(batch_size, 3, 64, 64, device=device)
 
     def one_update() -> None:
         with torch.autocast(device, dtype=torch.float16, enabled=amp):
-            loss = F.mse_loss(unet(x, c_noise), target)
+            loss = F.mse_loss(unet(x, c_noise, actions), target)
         optimizer.zero_grad(set_to_none=True)
         scaler.scale(loss).backward()
         scaler.step(optimizer)
@@ -53,7 +54,7 @@ def time_updates(device: str, in_channels: int, batch_size: int, updates: int, a
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--in-channels", type=int, default=3)
+    parser.add_argument("--in-channels", type=int, default=15)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--updates", type=int, default=100)
     args = parser.parse_args()

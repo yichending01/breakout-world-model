@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import torch
 
-from wm.dataset import WindowDataset, to_model_range, to_uint8, valid_window_starts
+from wm.dataset import WindowDataset, rollout_clips, to_model_range, to_uint8, valid_window_starts
 
 
 def test_valid_starts_on_a_hand_made_example():
@@ -76,3 +76,56 @@ def test_pixel_range_round_trip():
     assert scaled.min() == -1.0 and scaled.max() == 1.0
     assert torch.equal(to_uint8(scaled), values)
     assert to_uint8(torch.tensor([-5.0, 5.0])).tolist() == [0, 255]
+
+
+# ---- rollout_clips ----
+
+
+def test_rollout_clips_have_the_shapes_the_rollout_loop_takes(short_dataset):
+    frames, actions = rollout_clips(WindowDataset(short_dataset, context=4), steps=10, count=3)
+    assert frames.shape == (3, 14, 3, 64, 64) and frames.dtype == torch.float32
+    assert actions.shape == (3, 13) and actions.dtype == torch.int64
+    assert frames.min() >= -1.0 and frames.max() <= 1.0
+
+
+def test_a_clip_is_a_run_of_training_windows(short_dataset):
+    # Window k of a clip (5 frames, 4 actions) must be exactly what the training set holds there,
+    # so a rollout is given its actions in the same alignment the model was trained on.
+    dataset = WindowDataset(short_dataset, context=4)
+    frames, actions = rollout_clips(dataset, steps=10, count=2)
+    stored = np.load(short_dataset / "frames.npy")
+    for clip in range(2):
+        first = to_uint8(frames[clip, 0]).permute(1, 2, 0).numpy()
+        start = next(i for i in dataset.starts if np.array_equal(stored[i], first) and
+                     np.array_equal(dataset.actions[i : i + 13], actions[clip].numpy()))
+        index = int(np.nonzero(dataset.starts == start)[0][0])
+        for k in range(10):
+            item = dataset[index + k]
+            assert torch.equal(item["frames"], frames[clip, k : k + 5])
+            assert torch.equal(item["actions"], actions[clip, k : k + 4])
+
+
+def test_rollout_clips_stay_inside_one_episode(short_dataset):
+    # Episodes here are 100 steps long, so a 60-frame clip only fits in a few places.
+    dataset = WindowDataset(short_dataset, context=4)
+    frames, _ = rollout_clips(dataset, steps=56, count=8)
+    stored = np.load(short_dataset / "frames.npy")
+    for clip in frames:
+        first = to_uint8(clip[0]).permute(1, 2, 0).numpy()
+        last = to_uint8(clip[-1]).permute(1, 2, 0).numpy()
+        matches = [i for i in range(len(stored) - 59) if np.array_equal(stored[i], first) and np.array_equal(stored[i + 59], last)]
+        assert any(dataset.episode_ids[i] == dataset.episode_ids[i + 59] for i in matches)
+
+
+def test_rollout_clips_are_the_same_every_call_and_change_with_a_seed(short_dataset):
+    dataset = WindowDataset(short_dataset, context=4)
+    first, _ = rollout_clips(dataset, steps=10, count=4)
+    again, _ = rollout_clips(dataset, steps=10, count=4)
+    seeded, _ = rollout_clips(dataset, steps=10, count=4, seed=1)
+    assert torch.equal(first, again)
+    assert not torch.equal(first, seeded)
+
+
+def test_rollout_clips_refuse_a_length_no_episode_can_hold(short_dataset):
+    with pytest.raises(ValueError):
+        rollout_clips(WindowDataset(short_dataset, context=4), steps=200, count=1)

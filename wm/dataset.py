@@ -60,3 +60,27 @@ class WindowDataset(Dataset):
             "frames": to_model_range(frames.permute(0, 3, 1, 2)),
             "actions": actions,
         }
+
+
+def rollout_clips(dataset: WindowDataset, steps: int, count: int, seed: int | None = None) -> tuple[torch.Tensor, torch.Tensor]:
+    """`count` recorded stretches of play, each long enough for a rollout of `steps` frames.
+
+    Returns
+        frames   float32 (count, steps + 4, 3, 64, 64) in [-1, 1]
+        actions  int64   (count, steps + 3); actions[:, k] turned frames[:, k] into frames[:, k + 1]
+
+    frames[:, :4] and actions are what `rollout.rollout` takes. frames[:, 4 + i] is what the
+    real game showed where the rollout produces generated frame i. Every clip stays inside
+    one episode. With seed=None the clips are spread evenly over the dataset, so the same
+    call always returns the same clips; with a seed they are drawn at random.
+    """
+    starts = valid_window_starts(dataset.episode_ids, steps + 4)
+    if len(starts) == 0:
+        raise ValueError(f"no episode is long enough for a clip of {steps + 4} frames")
+    if seed is None:
+        picks = starts[np.linspace(0, len(starts) - 1, count).astype(int)]
+    else:
+        picks = np.sort(np.random.default_rng(seed).choice(starts, size=count, replace=len(starts) < count))
+    frames = np.stack([np.array(dataset.frames[i : i + steps + 4]) for i in picks])
+    actions = np.stack([dataset.actions[i : i + steps + 3].astype(np.int64) for i in picks])
+    return to_model_range(torch.from_numpy(frames).permute(0, 1, 4, 2, 3)), torch.from_numpy(actions)
