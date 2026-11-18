@@ -44,7 +44,6 @@ class NoiseEmbedding(nn.Module):
     def __init__(self, v_size):
         super().__init__()
         self.register_buffer("freqs", torch.randn(v_size // 2))
-        self.mlp = nn.Sequential(nn.Linear(v_size, v_size), nn.SiLU(), nn.Linear(v_size, v_size))
 
     def forward(self, c_noise):
         c_noise = c_noise[:, None]
@@ -52,14 +51,15 @@ class NoiseEmbedding(nn.Module):
         cos = torch.cos(angles)
         sin = torch.sin(angles)
         waves = torch.cat([cos, sin], dim=1)
-        v = self.mlp(waves)
-        return v
+        return waves
 
 
 class UNet(nn.Module):
     def __init__(self, in_channels, out_channels, hidden_channels, v_size):
         super().__init__()
         self.noise_embedding = NoiseEmbedding(v_size)
+        self.action_embedding = nn.Embedding(4, v_size // 4)
+        self.mlp = nn.Sequential(nn.Linear(v_size, v_size), nn.SiLU(), nn.Linear(v_size, v_size))
         self.first_conv = nn.Conv2d(in_channels, hidden_channels, kernel_size=3, padding=1)
         self.down_blocks = nn.ModuleList([
             nn.ModuleList([ResidualBlock(hidden_channels, hidden_channels, v_size) for _ in range(2)]) for _ in range(4)
@@ -72,8 +72,11 @@ class UNet(nn.Module):
         self.up_convs = nn.ModuleList([nn.Conv2d(hidden_channels, hidden_channels, kernel_size=3, padding=1) for _ in range(3)])
         self.last_conv = nn.Conv2d(hidden_channels, out_channels, kernel_size=3, padding=1)
 
-    def forward(self, x, c_noise):
-        v = self.noise_embedding(c_noise)
+    def forward(self, x, c_noise, actions):
+        waves = self.noise_embedding(c_noise)
+        a = self.action_embedding(actions).flatten(start_dim=1)
+        v = self.mlp(waves + a)
+
         x = self.first_conv(x)
         skips = []
 

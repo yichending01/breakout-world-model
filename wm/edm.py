@@ -34,21 +34,23 @@ def coefficients(sigma):
     return c_in, c_skip, c_out, c_noise
 
 
-def denoise(unet, noisy, sigma):
+def denoise(unet, noisy, sigma, past_frames, actions):
     c_in, c_skip, c_out, c_noise = coefficients(sigma)
-    scaled = noisy * c_in
-    unet_out = unet(scaled, c_noise)
+    past_frames = past_frames.flatten(start_dim=1, end_dim=2)
+    scaled = torch.concat([noisy * c_in, past_frames / SIGMA_DATA], dim=1)
+    unet_out = unet(scaled, c_noise, actions)
     denoised = c_skip * noisy + c_out * unet_out
     return denoised
 
 
-def edm_loss(unet, frames):
+def edm_loss(unet, frames, past_frames, actions):
     batch_size = frames.shape[0]
     sigma = sample_sigma(batch_size, frames.device)
     noisy = add_noise(frames, sigma)
     c_in, c_skip, c_out, c_noise = coefficients(sigma)
-    scaled = noisy * c_in
-    unet_out = unet(scaled, c_noise)
+    past_frames = past_frames.flatten(start_dim=1, end_dim=2)
+    scaled = torch.concat([noisy * c_in, past_frames / SIGMA_DATA], dim=1)
+    unet_out = unet(scaled, c_noise, actions)
     target = (frames - c_skip * noisy) / c_out
     loss = ((unet_out - target) ** 2).mean()
     return loss
