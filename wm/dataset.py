@@ -62,17 +62,28 @@ class WindowDataset(Dataset):
         }
 
 
+def clips_at(dataset: WindowDataset, starts: np.ndarray, steps: int) -> tuple[torch.Tensor, torch.Tensor]:
+    """The recorded stretches of play that begin at the given frame indices.
+
+    Returns
+        frames   float32 (len(starts), steps + 4, 3, 64, 64) in [-1, 1]
+        actions  int64   (len(starts), steps + 3); actions[:, k] turned frames[:, k] into frames[:, k + 1]
+
+    frames[:, :4] and actions are what `rollout.rollout` takes. frames[:, 4 + i] is what the
+    real game showed where the rollout produces generated frame i. The caller must pick
+    starts that leave the whole clip inside one episode: see `valid_window_starts`.
+    """
+    frames = np.stack([np.array(dataset.frames[i : i + steps + 4]) for i in starts])
+    actions = np.stack([dataset.actions[i : i + steps + 3].astype(np.int64) for i in starts])
+    return to_model_range(torch.from_numpy(frames).permute(0, 1, 4, 2, 3)), torch.from_numpy(actions)
+
+
 def rollout_clips(dataset: WindowDataset, steps: int, count: int, seed: int | None = None) -> tuple[torch.Tensor, torch.Tensor]:
     """`count` recorded stretches of play, each long enough for a rollout of `steps` frames.
 
-    Returns
-        frames   float32 (count, steps + 4, 3, 64, 64) in [-1, 1]
-        actions  int64   (count, steps + 3); actions[:, k] turned frames[:, k] into frames[:, k + 1]
-
-    frames[:, :4] and actions are what `rollout.rollout` takes. frames[:, 4 + i] is what the
-    real game showed where the rollout produces generated frame i. Every clip stays inside
-    one episode. With seed=None the clips are spread evenly over the dataset, so the same
-    call always returns the same clips; with a seed they are drawn at random.
+    Shapes and meaning as in `clips_at`. Every clip stays inside one episode. With
+    seed=None the clips are spread evenly over the dataset, so the same call always
+    returns the same clips; with a seed they are drawn at random.
     """
     starts = valid_window_starts(dataset.episode_ids, steps + 4)
     if len(starts) == 0:
@@ -81,6 +92,4 @@ def rollout_clips(dataset: WindowDataset, steps: int, count: int, seed: int | No
         picks = starts[np.linspace(0, len(starts) - 1, count).astype(int)]
     else:
         picks = np.sort(np.random.default_rng(seed).choice(starts, size=count, replace=len(starts) < count))
-    frames = np.stack([np.array(dataset.frames[i : i + steps + 4]) for i in picks])
-    actions = np.stack([dataset.actions[i : i + steps + 3].astype(np.int64) for i in picks])
-    return to_model_range(torch.from_numpy(frames).permute(0, 1, 4, 2, 3)), torch.from_numpy(actions)
+    return clips_at(dataset, picks, steps)
