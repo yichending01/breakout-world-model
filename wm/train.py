@@ -18,6 +18,15 @@ Everything for a run goes in checkpoints/<run>/:
 The preview and rollout images always use the same windows, clips and static, so two
 steps of a run, or two runs, can be compared frame by frame.
 
+Two sets of weights are kept. The raw weights are what the optimizer trains. The
+averaged weights are a running average of them (an exponential moving average): after
+every update, average = decay x average + (1 - decay) x raw. With the default decay of
+0.9999 the average reflects roughly the last 10,000 updates and older weights fade out.
+The learning rate is constant, so the raw weights keep moving to the end, and things
+the data shows rarely (serving a ball) swing from checkpoint to checkpoint; the average
+is steadier. Checkpoints hold both. Previews, rollout images and every script that
+loads a checkpoint use the averaged weights; training continues from the raw ones.
+
 Optimizer settings follow DIAMOND's denoiser config: AdamW, lr 1e-4, weight decay
 1e-2, gradient norm clipped at 1, 100 warm-up updates.
 """
@@ -66,13 +75,40 @@ def require_world_model(checkpoint: dict, path: str | Path) -> None:
         )
 
 
-def load_checkpoint(path: str | Path, device: str = "cpu") -> tuple[UNet, dict]:
-    """Rebuild the U-Net saved at `path`. Returns it in eval mode, with the whole checkpoint dict."""
+def load_checkpoint(path: str | Path, device: str = "cpu", weights: str = "average") -> tuple[UNet, dict]:
+    """Rebuild the U-Net saved at `path`. Returns it in eval mode, with the whole checkpoint dict.
+
+    weights="average" loads the running average of the weights if the checkpoint has one,
+    and the raw weights otherwise (checkpoints from before the average existed, and ones
+    made by wm.average_checkpoints). weights="raw" always loads the raw weights.
+    The checkpoint dict gains "weights_loaded": "average" or "raw".
+    """
+    if weights not in ("average", "raw"):
+        raise ValueError(f"weights must be 'average' or 'raw', got {weights!r}")
     checkpoint = torch.load(path, map_location=device, weights_only=False)
     require_world_model(checkpoint, path)
     unet = build_unet(checkpoint["unet_settings"]).to(device)
-    unet.load_state_dict(checkpoint["unet"])
+    use_average = weights == "average" and "unet_average" in checkpoint
+    unet.load_state_dict(checkpoint["unet_average"] if use_average else checkpoint["unet"])
+    checkpoint["weights_loaded"] = "average" if use_average else "raw"
     return unet.eval(), checkpoint
+
+
+def average_decay(decay: float, updates_averaged: int) -> float:
+    """The decay to use for the next update of the running average.
+
+    Early on the average would be dominated by where it started, so the decay ramps up:
+    (1 + n) / (10 + n) after n updates, capped at `decay`. It reaches 0.9999 after about
+    90,000 updates; before that the average simply covers a shorter stretch.
+    """
+    return min(decay, (1 + updates_averaged) / (10 + updates_averaged))
+
+
+@torch.no_grad()
+def update_average(average: UNet, unet: UNet, decay: float) -> None:
+    """Move every averaged weight a fraction (1 - decay) of the way towards the raw weight."""
+    for averaged, raw in zip(average.parameters(), unet.parameters()):
+        averaged.lerp_(raw, 1 - decay)
 
 
 def batches(dataset: WindowDataset, batch_size: int, count: int, workers: int, seed: int):
@@ -158,13 +194,15 @@ def save_rollout_preview(unet: UNet, clips: tuple[torch.Tensor, torch.Tensor], p
     save_png(path, make_grid(images, cols=ROLLOUT_STEPS // ROLLOUT_SHOW_EVERY, scale=3))
 
 
-def save_checkpoint(path: Path, unet, optimizer, scaler, step: int, unet_settings: dict, args) -> None:
+def save_checkpoint(path: Path, unet, average, updates_averaged: int, optimizer, scaler, step: int, unet_settings: dict, args) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
     torch.save(
         {
             "step": step,
             "unet": unet.state_dict(),
+            "unet_average": average.state_dict(),
+            "updates_averaged": updates_averaged,
             "optimizer": optimizer.state_dict(),
             "scaler": scaler.state_dict(),
             "unet_settings": unet_settings,
@@ -191,10 +229,12 @@ def train(args) -> None:
     dataset = WindowDataset(args.data, context=CONTEXT, in_memory=args.in_memory)
     unet_settings = {"in_channels": IN_CHANNELS, "out_channels": 3, "hidden_channels": 64, "v_size": 256}
     unet = build_unet(unet_settings).to(device)
+    average = build_unet(unet_settings).to(device).eval().requires_grad_(False)  # the running average of the weights
     optimizer = torch.optim.AdamW(unet.parameters(), lr=args.lr, weight_decay=args.weight_decay, eps=1e-8)
     scaler = torch.amp.GradScaler(device, enabled=args.amp)
 
     step = 0
+    updates_averaged = 0
     if args.resume:
         checkpoint = torch.load(latest, map_location=device, weights_only=False)
         require_world_model(checkpoint, latest)
@@ -203,6 +243,13 @@ def train(args) -> None:
         scaler.load_state_dict(checkpoint["scaler"])
         step = checkpoint["step"]
         print(f"Resumed {latest} at update {step:,}")
+        if "unet_average" in checkpoint:
+            average.load_state_dict(checkpoint["unet_average"])
+            updates_averaged = checkpoint["updates_averaged"]
+        else:
+            print("  It has no running average of the weights; starting one from the raw weights.")
+    if updates_averaged == 0:
+        average.load_state_dict(unet.state_dict())
     if step >= args.updates:
         raise SystemExit(f"The run is already at update {step:,}; --updates {args.updates:,} leaves nothing to do.")
 
@@ -222,7 +269,7 @@ def train(args) -> None:
     clip_frames, clip_actions = rollout_clips(dataset, ROLLOUT_STEPS, ROLLOUT_CLIPS)
     clips = (clip_frames.to(device), clip_actions.to(device))
     if step == 0:
-        save_preview(unet, preview_inputs, run_dir / "preview_0000000.png")
+        save_preview(average, preview_inputs, run_dir / "preview_0000000.png")
 
     unet.train()
     recent_losses: list[float] = []
@@ -253,6 +300,8 @@ def train(args) -> None:
             torch.nn.utils.clip_grad_norm_(unet.parameters(), args.grad_clip)
             scaler.step(optimizer)
             scaler.update()
+            update_average(average, unet, average_decay(args.average_decay, updates_averaged))
+            updates_averaged += 1
             step += 1
             recent_losses.append(loss.item())
 
@@ -268,18 +317,18 @@ def train(args) -> None:
                 log_file.flush()
 
             if step % args.preview_every == 0 or step == args.updates:
-                save_preview(unet, preview_inputs, run_dir / f"preview_{step:07d}.png")
+                save_preview(average, preview_inputs, run_dir / f"preview_{step:07d}.png")
 
             if step % args.rollout_every == 0 or step == args.updates:
-                save_rollout_preview(unet, clips, run_dir / f"rollout_{step:07d}.png")
+                save_rollout_preview(average, clips, run_dir / f"rollout_{step:07d}.png")
 
             if step % args.checkpoint_every == 0 or step == args.updates:
-                save_checkpoint(latest, unet, optimizer, scaler, step, unet_settings, args)
+                save_checkpoint(latest, unet, average, updates_averaged, optimizer, scaler, step, unet_settings, args)
                 if step % args.keep_every == 0 or step == args.updates:
-                    save_checkpoint(run_dir / f"step_{step:07d}.pt", unet, optimizer, scaler, step, unet_settings, args)
+                    save_checkpoint(run_dir / f"step_{step:07d}.pt", unet, average, updates_averaged, optimizer, scaler, step, unet_settings, args)
     except KeyboardInterrupt:
         print(f"\nInterrupted at update {step:,}; saving latest.pt")
-        save_checkpoint(latest, unet, optimizer, scaler, step, unet_settings, args)
+        save_checkpoint(latest, unet, average, updates_averaged, optimizer, scaler, step, unet_settings, args)
     finally:
         log_file.close()
 
@@ -298,6 +347,8 @@ def main() -> None:
     parser.add_argument("--weight-decay", type=float, default=1e-2)
     parser.add_argument("--grad-clip", type=float, default=1.0)
     parser.add_argument("--warmup", type=int, default=100, help="updates over which the learning rate ramps up")
+    parser.add_argument("--average-decay", type=float, default=0.9999,
+                        help="decay of the running average of the weights; 0.9999 covers roughly the last 10,000 updates")
     parser.add_argument("--amp", action="store_true", help="mixed precision; off by default")
     parser.add_argument("--workers", type=int, default=4, help="data loading processes")
     parser.add_argument("--in-memory", action="store_true", help="load all frames into RAM (3.7 GB) instead of reading from disk")
