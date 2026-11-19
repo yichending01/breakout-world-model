@@ -3,6 +3,7 @@ torch
 gymnasium[atari]
 opencv-python
 numpy
+pillow
 wandb
 
 # tests
