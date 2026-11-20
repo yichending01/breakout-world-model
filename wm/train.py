@@ -80,17 +80,21 @@ def load_checkpoint(path: str | Path, device: str = "cpu", weights: str = "avera
 
     weights="average" loads the running average of the weights if the checkpoint has one,
     and the raw weights otherwise (checkpoints from before the average existed, and ones
-    made by wm.average_checkpoints). weights="raw" always loads the raw weights.
-    The checkpoint dict gains "weights_loaded": "average" or "raw".
+    made by wm.average_checkpoints or wm.export_weights, which hold a single set).
+    weights="raw" loads the raw weights of a training checkpoint.
+    The checkpoint dict gains "weights_loaded": "average" or "raw", saying what was loaded.
     """
     if weights not in ("average", "raw"):
         raise ValueError(f"weights must be 'average' or 'raw', got {weights!r}")
-    checkpoint = torch.load(path, map_location=device, weights_only=False)
+    # weights_only=True refuses anything but tensors and plain values, so a downloaded file cannot run code.
+    checkpoint = torch.load(path, map_location=device, weights_only=True)
     require_world_model(checkpoint, path)
     unet = build_unet(checkpoint["unet_settings"]).to(device)
     use_average = weights == "average" and "unet_average" in checkpoint
     unet.load_state_dict(checkpoint["unet_average"] if use_average else checkpoint["unet"])
-    checkpoint["weights_loaded"] = "average" if use_average else "raw"
+    # A file with one set of weights says which it holds: exported files in "weights", averaged ones in "averaged_from".
+    one_set = checkpoint.get("weights", "average" if "averaged_from" in checkpoint else "raw")
+    checkpoint["weights_loaded"] = "average" if use_average else one_set
     return unet.eval(), checkpoint
 
 

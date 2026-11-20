@@ -36,7 +36,7 @@ def test_averaged_checkpoint_loads_and_carries_the_last_step(tmp_path):
     result = average_checkpoints([tmp_path / "step_0000010.pt", tmp_path / "step_0000020.pt"], out)
     assert result["step"] == 20 and result["averaged_from"] == [10, 20]
     unet, checkpoint = load_checkpoint(out)
-    assert checkpoint["step"] == 20
+    assert checkpoint["step"] == 20 and checkpoint["weights_loaded"] == "average"
     assert torch.allclose(unet.state_dict()["last_conv.weight"], (a["last_conv.weight"] + b["last_conv.weight"]) / 2)
     assert "optimizer" not in checkpoint  # weights only: nothing to resume training from
 
