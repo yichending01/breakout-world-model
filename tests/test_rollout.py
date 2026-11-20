@@ -166,6 +166,58 @@ def test_rollout_leaves_the_start_frames_and_actions_alone(recorded):
     assert torch.equal(actions, action_sequence())
 
 
+# ---- step: one frame at a time ----
+
+
+def test_step_returns_the_next_frame_and_the_window_that_follows(monkeypatch):
+    monkeypatch.setattr(sampler, "sample", RecordingSampler())
+    frames = start_frames()
+    next_frame, window = rollout.step(None, frames, action_sequence()[:, :4])
+    assert next_frame.shape == (BATCH, 3, 64, 64)
+    assert window.shape == (BATCH, 4, 3, 64, 64)
+    assert torch.equal(window[:, :3], frames[:, 1:])  # the oldest frame is dropped, the rest move up
+    assert torch.equal(window[:, 3], next_frame)  # and the new frame is the newest
+
+
+def test_step_gives_the_sampler_exactly_the_window_and_actions_it_was_given(monkeypatch):
+    recorder = RecordingSampler()
+    monkeypatch.setattr(sampler, "sample", recorder)
+    frames, actions = start_frames(), action_sequence()[:, 2:6]
+    rollout.step(None, frames, actions)
+    assert len(recorder.frames) == 1
+    assert torch.equal(recorder.frames[0], frames) and torch.equal(recorder.actions[0], actions)
+
+
+def test_step_returns_a_frame_that_is_clamped_and_on_the_pixel_levels(monkeypatch):
+    recorder = RecordingSampler()
+    recorder.frames.append(start_frames())  # skip to the stand-in's step 1, which overshoots to 1.4
+    recorder.actions.append(action_sequence()[:, :4])
+    monkeypatch.setattr(sampler, "sample", recorder)
+    next_frame, _ = rollout.step(None, start_frames(), action_sequence()[:, :4])
+    assert torch.equal(next_frame, fed_back(1))
+    assert next_frame.max() == 1.0
+
+
+def test_step_leaves_the_callers_window_alone(monkeypatch):
+    monkeypatch.setattr(sampler, "sample", RecordingSampler())
+    frames = start_frames()
+    rollout.step(None, frames, action_sequence()[:, :4])
+    assert torch.equal(frames, start_frames())
+
+
+def test_a_rollout_is_the_same_as_calling_step_in_a_loop(unet):
+    # What the playable demo does: keep the window and the last 4 actions, and call step once per frame.
+    actions = action_sequence(batch=1, steps=3)
+    torch.manual_seed(1)
+    whole = rollout.rollout(unet, start_frames(batch=1), actions)
+    torch.manual_seed(1)
+    window, by_hand = start_frames(batch=1), []
+    for i in range(3):
+        frame, window = rollout.step(unet, window, actions[:, i : i + 4])
+        by_hand.append(frame)
+    assert torch.equal(whole, torch.stack(by_hand, dim=1))
+
+
 # ---- with the real sampler and U-Net ----
 
 
