@@ -4,7 +4,7 @@ gymnasium[atari]
 opencv-python
 numpy
 pillow
-wandb
+pygame
 
 # tests
 pytest
