@@ -264,3 +264,59 @@ def test_an_action_changes_the_frame_it_produces_and_nothing_earlier(unet):
 def test_rollout_runs_on_the_gpu():
     output = rollout.rollout(small_unet().cuda(), start_frames().cuda(), action_sequence().cuda())
     assert output.device.type == "cuda" and output.shape == (BATCH, STEPS, 3, 64, 64)
+
+
+# ---- tidy: what is done to a generated frame before it becomes history ----
+
+
+def test_step_with_no_tidying_feeds_back_exactly_what_the_sampler_made(monkeypatch):
+    recorder = RecordingSampler()
+    recorder.frames.append(start_frames())  # skip to the stand-in's step 1, which overshoots to 1.4
+    recorder.actions.append(action_sequence()[:, :4])
+    monkeypatch.setattr(sampler, "sample", recorder)
+    next_frame, window = rollout.step(None, start_frames(), action_sequence()[:, :4], tidy=rollout.nothing)
+    assert torch.equal(next_frame, raw_frame(1))  # not clamped, not rounded
+    assert torch.equal(window[:, 3], raw_frame(1))
+
+
+def test_step_uses_whatever_tidying_it_is_given(monkeypatch):
+    monkeypatch.setattr(sampler, "sample", RecordingSampler())
+    seen = []
+
+    def halve(frame):
+        seen.append(frame.clone())
+        return frame / 2
+
+    next_frame, window = rollout.step(None, start_frames(), action_sequence()[:, :4], tidy=halve)
+    assert len(seen) == 1 and torch.equal(seen[0], raw_frame(0))  # called once, with the sampler's frame
+    assert torch.equal(next_frame, raw_frame(0) / 2)  # its result is what comes back
+    assert torch.equal(window[:, 3], raw_frame(0) / 2)  # and what becomes history
+
+
+def test_rollout_passes_the_tidying_on_to_every_step(monkeypatch):
+    recorder = RecordingSampler()
+    monkeypatch.setattr(sampler, "sample", recorder)
+    output = rollout.rollout(None, start_frames(), action_sequence(), tidy=rollout.nothing)
+    for step in range(STEPS):
+        assert torch.equal(output[:, step], raw_frame(step))  # nothing was clamped or rounded
+    # Step 1 overshot to 1.4; with no tidying that is what the next step saw as its newest frame.
+    assert torch.equal(recorder.frames[2][:, 3], raw_frame(1))
+
+
+def test_rollout_still_rounds_to_8_bit_when_no_tidying_is_named(monkeypatch):
+    monkeypatch.setattr(sampler, "sample", RecordingSampler())
+    output = rollout.rollout(None, start_frames(), action_sequence())
+    for step in range(STEPS):
+        assert torch.equal(output[:, step], fed_back(step))
+
+
+def test_a_latent_rollout_keeps_the_latent_shape_and_is_not_clamped():
+    # Stage 2: 4 past latents of 16×16×4, a U-Net of 20 channels in and 4 out, and no tidying.
+    torch.manual_seed(0)
+    unet = UNet(20, 4, 64, 256)
+    g = torch.Generator().manual_seed(5)
+    history = torch.randn(BATCH, 4, 4, 16, 16, generator=g) * 0.5
+    output = rollout.rollout(unet, history, action_sequence(), tidy=rollout.nothing)
+    assert output.shape == (BATCH, STEPS, 4, 16, 16)
+    # The 8-bit round trip would leave every value on one of 256 levels; untouched latents are not.
+    assert not torch.equal(output, to_model_range(to_uint8(output)))
