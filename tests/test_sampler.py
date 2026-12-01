@@ -160,3 +160,16 @@ def test_same_static_with_different_actions_or_past_frames_gives_different_frame
 def test_sample_runs_on_the_gpu_when_the_past_frames_are_there():
     frames = sampler.sample(small_unet().cuda(), random_past().cuda(), random_actions().cuda())
     assert frames.device.type == "cuda" and frames.shape == (2, 3, 64, 64)
+
+
+# ---- latents: the static takes its shape from the history ----
+
+
+def test_sample_follows_the_shape_of_a_latent_history():
+    # Stage 2: 4 past latents of 16×16×4, so the U-Net takes 16 + 4 = 20 channels and returns 4.
+    torch.manual_seed(0)
+    unet = UNet(20, 4, 64, 256)
+    g = torch.Generator().manual_seed(4)
+    past = torch.randn(3, 4, 4, 16, 16, generator=g)
+    out = sampler.sample(unet, past, random_actions(batch=3))
+    assert out.shape == (3, 4, 16, 16)

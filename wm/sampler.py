@@ -21,7 +21,7 @@ def noise_levels(rounds=ROUNDS):
 @torch.no_grad()
 def sample(unet, past_frames, actions, rounds=ROUNDS):
     levels = noise_levels(rounds)
-    noisy = torch.randn(past_frames.shape[0], 3, 64, 64, device=past_frames.device) * levels[0]
+    noisy = torch.randn(past_frames.shape[0], past_frames.shape[2], past_frames.shape[3], past_frames.shape[4], device=past_frames.device) * levels[0]
     for i in range(rounds):
         sigma = torch.full((past_frames.shape[0],), levels[i], device=past_frames.device)
         denoised = edm.denoise(unet, noisy, sigma, past_frames, actions)
