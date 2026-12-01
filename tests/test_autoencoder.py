@@ -1,5 +1,8 @@
 """The autoencoder must turn a 64×64×3 frame into a 16×16×4 latent and back, and train every weight."""
 
+import inspect
+
+import pytest
 import torch
 from torch import nn
 
@@ -75,9 +78,23 @@ def test_saved_weights_give_the_same_latents():
 # ---- reconstruction loss ----
 
 
-def reconstruction_loss(autoencoder: Autoencoder, frames: torch.Tensor) -> torch.Tensor:
-    """The one place these tests call the loss. If the way it is called changes, change it here."""
-    return autoencoder_loss(autoencoder, frames)
+# The loss may take a third argument: a ball mask, (B, 1, 64, 64), 1 on the pixels the ball covers.
+TAKES_BALL = len(inspect.signature(autoencoder_loss).parameters) >= 3
+needs_ball = pytest.mark.skipif(not TAKES_BALL, reason="autoencoder_loss does not take a ball mask yet")
+
+
+def no_ball(frames: torch.Tensor) -> torch.Tensor:
+    return torch.zeros(frames.shape[0], 1, FRAME_SIZE, FRAME_SIZE)
+
+
+def reconstruction_loss(autoencoder: Autoencoder, frames: torch.Tensor, ball: torch.Tensor | None = None) -> torch.Tensor:
+    """The one place these tests call the loss. If the way it is called changes, change it here.
+
+    With no mask given, a loss that takes one gets an empty mask: no ball in any frame.
+    """
+    if not TAKES_BALL:
+        return autoencoder_loss(autoencoder, frames)
+    return autoencoder_loss(autoencoder, frames, no_ball(frames) if ball is None else ball)
 
 
 class OffBy(Autoencoder):
@@ -133,3 +150,84 @@ def test_a_few_updates_lower_the_loss_and_keep_frames_in_range():
     assert 0 <= loss.item() < first
     # A loss that rewards overshooting sends the rebuilt frames far outside [-1, 1].
     assert autoencoder.decode(autoencoder.encode(frames)).abs().max() < 3
+
+
+# ---- reconstruction loss with the ball weighted (these run once the loss takes a ball mask) ----
+
+
+class WrongAt(Autoencoder):
+    """A stand-in whose rebuilt frame is wrong by 0.5 exactly where `where` is 1, and perfect elsewhere."""
+
+    def __init__(self, where: torch.Tensor):
+        super().__init__(FRAME_CHANNELS, LATENT_CHANNELS, HIDDEN_CHANNELS)
+        self.where = where  # (B, 1, 64, 64)
+
+    def encode(self, x):
+        return x
+
+    def decode(self, x):
+        return x + 0.5 * self.where
+
+
+def spot(batch: int, frame: int, row: int, col: int) -> torch.Tensor:
+    """A (batch, 1, 64, 64) map that is 1 on a 2x1 patch of one frame, the size of a small ball, and 0 elsewhere."""
+    marks = torch.zeros(batch, 1, FRAME_SIZE, FRAME_SIZE)
+    marks[frame, 0, row : row + 2, col] = 1.0
+    return marks
+
+
+@needs_ball
+def test_with_no_ball_the_loss_is_the_plain_mean_squared_error():
+    frames = random_frames()
+    assert reconstruction_loss(OffBy(0.5), frames, no_ball(frames)).item() == pytest.approx(0.25)
+
+
+@needs_ball
+def test_the_same_mistake_costs_more_on_the_ball_than_off_it():
+    frames = random_frames()
+    ball = spot(2, frame=0, row=40, col=20)
+    elsewhere = spot(2, frame=0, row=10, col=50)
+    on_the_ball = reconstruction_loss(WrongAt(ball), frames, ball).item()
+    off_the_ball = reconstruction_loss(WrongAt(elsewhere), frames, ball).item()
+    assert on_the_ball > off_the_ball > 0
+
+
+@needs_ball
+def test_a_mistake_off_the_ball_costs_what_it_did_without_a_ball():
+    frames = random_frames()
+    elsewhere = spot(2, frame=0, row=10, col=50)
+    with_ball = reconstruction_loss(WrongAt(elsewhere), frames, spot(2, frame=0, row=40, col=20)).item()
+    without = reconstruction_loss(WrongAt(elsewhere), frames, no_ball(frames)).item()
+    # Equal if the loss divides by the number of values; a little smaller if it divides by the total weight.
+    assert 0 < with_ball <= without * (1 + 1e-6)
+
+
+@needs_ball
+def test_the_ball_weight_covers_all_three_colours():
+    frames = random_frames()
+    ball = spot(2, frame=0, row=40, col=20)
+
+    class WrongInOneColour(WrongAt):
+        def __init__(self, where, colour):
+            super().__init__(where)
+            self.colour = colour
+
+        def decode(self, x):
+            out = x.clone()
+            out[:, self.colour : self.colour + 1] += 0.5 * self.where
+            return out
+
+    costs = [reconstruction_loss(WrongInOneColour(ball, colour), frames, ball).item() for colour in range(3)]
+    plain = reconstruction_loss(WrongInOneColour(ball, 0), frames, no_ball(frames)).item()
+    assert costs[0] == pytest.approx(costs[1]) == pytest.approx(costs[2])
+    assert costs[0] > plain
+
+
+@needs_ball
+def test_each_frame_uses_its_own_ball():
+    # Frame 0 has a ball at (40, 20); frame 1 has none. A mistake at (40, 20) in frame 1 is not on any ball.
+    frames = random_frames()
+    ball = spot(2, frame=0, row=40, col=20)
+    in_frame_0 = reconstruction_loss(WrongAt(spot(2, frame=0, row=40, col=20)), frames, ball).item()
+    in_frame_1 = reconstruction_loss(WrongAt(spot(2, frame=1, row=40, col=20)), frames, ball).item()
+    assert in_frame_0 > in_frame_1 > 0
