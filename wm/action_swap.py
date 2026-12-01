@@ -29,12 +29,12 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from wm import sampler
+from wm import sampler, world
 from wm.dataset import WindowDataset, to_uint8
 from wm.env import LEFT, RIGHT
 from wm.frame_grid import make_grid, save_png
 from wm.paddle import find_paddle, room_to_move
-from wm.train import CONTEXT, load_checkpoint
+from wm.train import CONTEXT
 
 WALL_MARGIN = 10  # columns
 MIN_GAP = 5.0  # columns
@@ -77,7 +77,7 @@ def swap(unet, past_frames: torch.Tensor, actions: torch.Tensor, seed: int, roun
         swapped = actions.clone()
         swapped[:, -1] = action
         torch.manual_seed(seed)
-        sampled.append(sampler.sample(unet, past_frames, swapped, rounds))
+        sampled.append(world.sample(unet, past_frames, swapped, rounds))
     return sampled[0], sampled[1]
 
 
@@ -129,7 +129,7 @@ def main() -> None:
     args = parser.parse_args()
 
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
-    unet, checkpoint = load_checkpoint(args.checkpoint, device)
+    unet, checkpoint = world.load_world_model(args.checkpoint, device)  # frames in, frames out, for a model of frames or of latents
     step = checkpoint["step"]
     dataset = WindowDataset(args.data, context=CONTEXT, in_memory=False)
 

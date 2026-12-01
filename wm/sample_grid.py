@@ -20,10 +20,10 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from wm import sampler
+from wm import sampler, world
 from wm.dataset import WindowDataset, to_uint8
 from wm.frame_grid import make_grid, save_png
-from wm.train import CONTEXT, load_checkpoint
+from wm.train import CONTEXT
 
 
 def main() -> None:
@@ -37,7 +37,7 @@ def main() -> None:
     args = parser.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    unet, checkpoint = load_checkpoint(args.checkpoint, device)
+    unet, checkpoint = world.load_world_model(args.checkpoint, device)  # frames in, frames out, for a model of frames or of latents
     step = checkpoint["step"]
 
     dataset = WindowDataset(args.data, context=CONTEXT, in_memory=False)
@@ -48,7 +48,7 @@ def main() -> None:
     past, real_next = frames[:, :-1], frames[:, -1]
 
     torch.manual_seed(args.seed)
-    sampled = sampler.sample(unet, past, actions, args.rounds)
+    sampled = world.sample(unet, past, actions, args.rounds)
 
     rows = torch.cat([past[:, -1], real_next, sampled])
     out = args.out or str(Path(args.checkpoint).parent / f"samples_{step:07d}_{args.rounds}rounds.png")

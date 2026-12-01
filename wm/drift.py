@@ -35,10 +35,10 @@ import numpy as np
 import torch
 from PIL import Image, ImageDraw, ImageFont
 
-from wm import rollout
+from wm import world
 from wm.dataset import WindowDataset, clips_at, to_uint8, valid_window_starts
 from wm.gif import FPS
-from wm.train import CONTEXT, load_checkpoint
+from wm.train import CONTEXT
 
 STEPS = 1000
 CLIPS = 256
@@ -137,7 +137,7 @@ def run(unet, dataset: WindowDataset, skilled_frames: np.ndarray, steps: int, co
         real = to_uint8(frames[:, CONTEXT:]).to(device)  # (B, steps, 3, 64, 64) uint8
         del frames
         torch.manual_seed(seed + batch_number)
-        generated = to_uint8(rollout.rollout(unet, start, actions.to(device)))
+        generated = to_uint8(world.rollout(unet, start, actions.to(device)))
         repeated = to_uint8(start[:, -1:]).expand_as(real)
         partner = torch.from_numpy(unrelated_partner(dataset.episode_ids[batch])).to(device)
         for name, candidate in (("model", generated), ("start_frame", repeated), ("unrelated", real[partner])):
@@ -312,24 +312,29 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--seed", type=int, default=0, help="picks the clips and the static")
     parser.add_argument("--device", default=None, help="cuda or cpu; default: cuda if there is one")
+    parser.add_argument("--feedback", choices=world.FEEDBACKS, default=None,
+                        help="what happens to a generated frame before it becomes history: tidied (rounded to 8-bit; for a model of "
+                             "latents, decoded, rounded and encoded again) or straight. Default: tidied for frames, straight for latents")
     args = parser.parse_args()
 
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
-    unet, checkpoint = load_checkpoint(args.checkpoint, device)
+    unet, checkpoint = world.load_world_model(args.checkpoint, device, feedback=args.feedback)
     step = checkpoint["step"]
     dataset = WindowDataset(args.data, context=CONTEXT, in_memory=False)
     skilled_frames = np.load(Path(args.data) / "skilled_episode.npy")
 
-    print(f"Drift curve at update {step:,}: {args.clips} clips of {args.steps} steps, seed {args.seed}")
+    print(f"Drift curve at update {step:,}: {args.clips} clips of {args.steps} steps, seed {args.seed}, feedback {unet.feedback}")
     results, skilled = run(unet, dataset, skilled_frames, args.steps, args.clips, args.seed, args.batch_size, device)
     summary = summarize(results, skilled)
     summary.update(step=step, seed=args.seed, clips=args.clips)
 
     folder = Path(args.checkpoint).parent
     run_name = folder.name
-    write_csv(folder / f"drift_{step:07d}.csv", results, skilled)
-    (folder / f"drift_{step:07d}.json").write_text(json.dumps(summary, indent=2) + "\n")
-    draw_chart(folder / f"drift_{step:07d}.png", results, summary, f"Drift of {run_name} at update {step:,}")
+    name = f"drift_{step:07d}{unet.suffix}"
+    summary["feedback"] = unet.feedback
+    write_csv(folder / f"{name}.csv", results, skilled)
+    (folder / f"{name}.json").write_text(json.dumps(summary, indent=2) + "\n")
+    draw_chart(folder / f"{name}.png", results, summary, f"Drift of {run_name} at update {step:,}" + (f", feedback {unet.feedback}" if unet.suffix else ""))
 
     print(f"  horizon (first step with RMSE above {THRESHOLD:g}, median over clips): {describe(summary['all'], args.steps)}")
     print(f"    skilled clips: {describe(summary['skilled'], args.steps)}")
@@ -340,7 +345,7 @@ def main() -> None:
             print(f"  step {key:>5}: RMSE {at['rmse_median']:.1f}, PSNR {at['psnr_mean']:.1f} dB, absolute error {at['mae_mean']:.1f}")
     meets = summary["first_step_no_better_than_repeated_start_frame"]
     print(f"  the model stops beating the repeated start frame at step {meets}" if meets else "  the model beats the repeated start frame at every step")
-    print(f"  table, horizons and chart: {folder}/drift_{step:07d}.csv, .json, .png")
+    print(f"  table, horizons and chart: {folder}/{name}.csv, .json, .png")
 
 
 if __name__ == "__main__":

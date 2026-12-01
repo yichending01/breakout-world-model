@@ -31,12 +31,12 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from wm import rollout
+from wm import world
 from wm.ball import detect_ball
 from wm.dataset import WindowDataset, to_uint8
 from wm.env import FIRE, NOOP
 from wm.frame_grid import make_grid, save_png
-from wm.train import CONTEXT, load_checkpoint
+from wm.train import CONTEXT
 
 HOLD = 10  # steps the action is held
 WINDOWS = 500
@@ -65,7 +65,7 @@ def hold(unet, past_frames: torch.Tensor, actions: torch.Tensor, action: int, se
     held = torch.full((len(actions), steps), action, dtype=actions.dtype, device=actions.device)
     sequence = torch.cat([actions[:, : CONTEXT - 1], held], dim=1)
     torch.manual_seed(seed)
-    return rollout.rollout(unet, past_frames, sequence)
+    return world.rollout(unet, past_frames, sequence)
 
 
 def summarize(after_fire: np.ndarray, after_noop: np.ndarray) -> dict:
@@ -105,10 +105,13 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=250)
     parser.add_argument("--seed", type=int, default=0, help="picks the windows and the static")
     parser.add_argument("--device", default=None, help="cuda or cpu; default: cuda if there is one")
+    parser.add_argument("--feedback", choices=world.FEEDBACKS, default=None,
+                        help="what happens to a generated frame before it becomes history: tidied (rounded to 8-bit; for a model of "
+                             "latents, decoded, rounded and encoded again) or straight. Default: tidied for frames, straight for latents")
     args = parser.parse_args()
 
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
-    unet, checkpoint = load_checkpoint(args.checkpoint, device)
+    unet, checkpoint = world.load_world_model(args.checkpoint, device, feedback=args.feedback)
     step = checkpoint["step"]
     dataset = WindowDataset(args.data, context=CONTEXT, in_memory=False)
     ball_xy = np.load(Path(args.data) / "ball_xy.npy")
@@ -117,12 +120,13 @@ def main() -> None:
     summary.update(step=step, seed=args.seed, hold=HOLD)
 
     folder = Path(args.checkpoint).parent
-    image = folder / f"serve_test_{step:07d}.png"
+    image = folder / f"serve_test_{step:07d}{unet.suffix}.png"
     rows = to_uint8(torch.cat(examples)).permute(0, 2, 3, 1).cpu().numpy()
     save_png(image, make_grid(rows, cols=8))
-    (folder / f"serve_test_{step:07d}.json").write_text(json.dumps(summary, indent=2) + "\n")
+    summary["feedback"] = unet.feedback
+    (folder / f"serve_test_{step:07d}{unet.suffix}.json").write_text(json.dumps(summary, indent=2) + "\n")
 
-    print(f"Serve test at update {step:,}: {summary['windows']:,} windows with no ball, seed {args.seed}")
+    print(f"Serve test at update {step:,}: {summary['windows']:,} windows with no ball, seed {args.seed}, feedback {unet.feedback}")
     print(f"  served:   a ball on the first step after FIRE          {summary['served'] * 100:5.1f}%   (real game: 100%)")
     print(f"  invented: a ball within {HOLD} steps of NO-OP              {summary['invented'] * 100:5.1f}%   (real game: 0%)")
     print(f"  also: a ball within {HOLD} steps of FIRE held {summary['ball_within_hold_of_fire'] * 100:.1f}%, on the first step of NO-OP "

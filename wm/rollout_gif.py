@@ -18,10 +18,10 @@ from pathlib import Path
 
 import torch
 
-from wm import rollout
+from wm import world
 from wm.dataset import WindowDataset, rollout_clips, to_uint8
 from wm.gif import comparison_frames, save_gif
-from wm.train import CONTEXT, load_checkpoint
+from wm.train import CONTEXT
 
 
 def to_images(frames: torch.Tensor):
@@ -38,11 +38,14 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0, help="picks the clips and the starting static")
     parser.add_argument("--scale", type=int, default=3, help="each 64x64 frame is enlarged this many times")
     parser.add_argument("--device", default=None, help="cuda or cpu; default: cuda if there is one")
+    parser.add_argument("--feedback", choices=world.FEEDBACKS, default=None,
+                        help="what happens to a generated frame before it becomes history: tidied (rounded to 8-bit; for a model of "
+                             "latents, decoded, rounded and encoded again) or straight. Default: tidied for frames, straight for latents")
     parser.add_argument("--out", default=None, help="default: rollout_<step>_<steps>steps_seed<seed>.gif next to the checkpoint")
     args = parser.parse_args()
 
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
-    unet, checkpoint = load_checkpoint(args.checkpoint, device)
+    unet, checkpoint = world.load_world_model(args.checkpoint, device, feedback=args.feedback)
     step = checkpoint["step"]
 
     dataset = WindowDataset(args.data, context=CONTEXT, in_memory=False)
@@ -50,10 +53,10 @@ def main() -> None:
     frames, actions = frames.to(device), actions.to(device)
 
     torch.manual_seed(args.seed)
-    generated = rollout.rollout(unet, frames[:, :CONTEXT], actions)  # (count, steps, 3, 64, 64)
+    generated = world.rollout(unet, frames[:, :CONTEXT], actions)  # (count, steps, 3, 64, 64)
 
     gif = comparison_frames(to_images(frames[:, :CONTEXT]), to_images(frames[:, CONTEXT:]), to_images(generated), args.scale)
-    out = args.out or str(Path(args.checkpoint).parent / f"rollout_{step:07d}_{args.steps}steps_seed{args.seed}.gif")
+    out = args.out or str(Path(args.checkpoint).parent / f"rollout_{step:07d}_{args.steps}steps_seed{args.seed}{unet.suffix}.gif")
     save_gif(out, gif)
     print(f"Saved {args.count} rollouts of {args.steps} steps from update {step:,} (seed {args.seed}) to {out}")
 

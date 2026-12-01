@@ -36,13 +36,13 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from wm import rollout
+from wm import world
 from wm.ball import detect_ball
 from wm.dataset import WindowDataset, clips_at, to_uint8
 from wm.drift import pick_clips
 from wm.env import BALL_HEIGHT, BALL_WIDTH, raw_to_small
 from wm.gif import FPS
-from wm.train import CONTEXT, load_checkpoint
+from wm.train import CONTEXT
 
 HORIZONS = (15, 45, 75)  # steps: 1, 3 and 5 seconds
 CLIPS = 1024
@@ -140,7 +140,7 @@ def run(unet, dataset: WindowDataset, skilled_frames: np.ndarray, ball_xy: np.nd
         batch = picks[first : first + batch_size]
         frames, actions = clips_at(dataset, batch, steps)
         torch.manual_seed(seed + batch_number)
-        generated = rollout.rollout(unet, frames[:, :CONTEXT].to(device), actions.to(device))
+        generated = world.rollout(unet, frames[:, :CONTEXT].to(device), actions.to(device))
         as_images = lambda x: to_uint8(x).permute(0, 1, 3, 4, 2).cpu().numpy()
         model.append(ball_positions(as_images(generated)))
         real.append(ball_positions(as_images(frames[:, CONTEXT:])))
@@ -158,22 +158,25 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--seed", type=int, default=0, help="picks the clips and the static")
     parser.add_argument("--device", default=None, help="cuda or cpu; default: cuda if there is one")
+    parser.add_argument("--feedback", choices=world.FEEDBACKS, default=None,
+                        help="what happens to a generated frame before it becomes history: tidied (rounded to 8-bit; for a model of "
+                             "latents, decoded, rounded and encoded again) or straight. Default: tidied for frames, straight for latents")
     args = parser.parse_args()
 
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
-    unet, checkpoint = load_checkpoint(args.checkpoint, device)
+    unet, checkpoint = world.load_world_model(args.checkpoint, device, feedback=args.feedback)
     step = checkpoint["step"]
     dataset = WindowDataset(args.data, context=CONTEXT, in_memory=False)
     skilled_frames = np.load(Path(args.data) / "skilled_episode.npy")
     ball_xy = np.load(Path(args.data) / "ball_xy.npy")
 
-    print(f"Ball survival at update {step:,}: {args.clips} clips of {max(HORIZONS)} steps, seed {args.seed}")
+    print(f"Ball survival at update {step:,}: {args.clips} clips of {max(HORIZONS)} steps, seed {args.seed}, feedback {unet.feedback}")
     model, real, centres, has_ball = run(unet, dataset, skilled_frames, ball_xy, args.clips, args.seed, args.batch_size, device)
     summary = summarize(model, real, centres, has_ball)
 
     folder = Path(args.checkpoint).parent
-    out = folder / f"ball_survival_{step:07d}.json"
-    out.write_text(json.dumps({"step": step, "seed": args.seed, "clips": args.clips, "horizons": summary}, indent=2) + "\n")
+    out = folder / f"ball_survival_{step:07d}{unet.suffix}.json"
+    out.write_text(json.dumps({"step": step, "seed": args.seed, "clips": args.clips, "feedback": unet.feedback, "horizons": summary}, indent=2) + "\n")
 
     labels = {"on_track": "on the real ball's track", "elsewhere": "a ball somewhere else", "stray": "stray hit, not a ball", "no_ball": "no ball"}
     print(f"  {'':<28}" + "".join(f"{entry['seconds']:g} s".rjust(9) for entry in summary.values()))
