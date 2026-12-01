@@ -2,6 +2,16 @@
 
     python -m wm.train --run pixel_v1 --updates 50000
     python -m wm.train --run pixel_v1 --updates 100000 --resume     # carry on from latest.pt
+    python -m wm.train --run latent_v1 --latents ae_v4 --rollout-every 0 --updates 500000   # stage 2: on latents
+
+With --latents <name> the same loop trains on latents made by wm.encode_dataset
+(data/breakout/latents_<name>.npy) in place of frames. Nothing about the diffusion changes:
+the U-Net takes 16 + 4 = 20 channels and returns 4, and wm.edm is called exactly as before.
+Each window's latents go through wm.latent.scale on the way in, and the preview images are
+made by wm.latent.unscale and the autoencoder's decoder on the way out, so they show pictures.
+The checkpoint records which latents, which autoencoder and what spread it was trained with.
+Rollout images are not made in this mode yet (pass --rollout-every 0): wm/rollout.py rounds
+every generated frame to 8-bit, which is right for pictures and wrong for latents.
 
 Everything for a run goes in checkpoints/<run>/:
     latest.pt, step_0010000.pt, ...   weights, optimizer state and the settings used
@@ -34,6 +44,8 @@ Optimizer settings follow DIAMOND's denoiser config: AdamW, lr 1e-4, weight deca
 import argparse
 import contextlib
 import csv
+import functools
+import json
 import math
 import time
 from pathlib import Path
@@ -43,7 +55,7 @@ import torch
 from torch.utils.data import DataLoader, RandomSampler
 
 from wm import edm, rollout, sampler
-from wm.dataset import WindowDataset, rollout_clips, to_uint8
+from wm.dataset import LatentWindowDataset, WindowDataset, latent_paths, rollout_clips, to_uint8
 from wm.frame_grid import make_grid, save_png
 from wm.unet import UNet
 
@@ -67,7 +79,9 @@ def build_unet(settings: dict) -> UNet:
 def require_world_model(checkpoint: dict, path: str | Path) -> None:
     """Stop with a clear message on a checkpoint from the single-frame model of session 2."""
     in_channels = checkpoint["unet_settings"]["in_channels"]
-    if in_channels != IN_CHANNELS:
+    # The single-frame model takes only the noisy frame: as many channels in as out. A world model,
+    # on pixels (15 in, 3 out) or on latents (20 in, 4 out), also takes the past frames.
+    if in_channels == checkpoint["unet_settings"]["out_channels"]:
         raise SystemExit(
             f"{path} holds a U-Net with {in_channels} input channels: the single-frame model from session 2. "
             f"The U-Net now takes {IN_CHANNELS} channels and the past actions, so it cannot load those weights. "
@@ -147,6 +161,31 @@ def fixed_seed(seed: int):
             torch.cuda.set_rng_state_all(cuda_state)
 
 
+def latent_scaling():
+    """The owner's latent scale: wm.latent.scale and wm.latent.unscale, each taking (latents, spread)."""
+    try:
+        from wm import latent
+    except ImportError:
+        raise SystemExit(
+            "--latents needs wm/latent.py with scale(latents, spread) and unscale(latents, spread). "
+            "That file is the latent scale, which is not written yet."
+        ) from None
+    return latent.scale, latent.unscale
+
+
+def latent_to_images(latent_info: dict, unscale, device: str):
+    """A function that turns scaled latents (N, 4, 16, 16) into uint8 pictures (N, 3, 64, 64), for previews."""
+    from wm.train_autoencoder import load_autoencoder  # here, not at the top: that module imports this one
+
+    autoencoder, _ = load_autoencoder(latent_info["autoencoder"], device)
+
+    @torch.no_grad()
+    def to_images(latents: torch.Tensor) -> torch.Tensor:
+        return to_uint8(autoencoder.decode(unscale(latents.float(), latent_info["spread"])))
+
+    return to_images
+
+
 def make_preview_inputs(dataset: WindowDataset, device: str) -> dict:
     """Fixed windows from the dataset and fixed noisy versions of their next frames."""
     picks = np.linspace(0, len(dataset) - 1, PREVIEW_FRAMES).astype(int)
@@ -164,8 +203,12 @@ def make_preview_inputs(dataset: WindowDataset, device: str) -> dict:
 
 
 @torch.no_grad()
-def save_preview(unet: UNet, inputs: dict, path: Path) -> None:
-    """Rows: frame before, real next frame, noisy and denoised per noise level, sampled from static."""
+def save_preview(unet: UNet, inputs: dict, path: Path, to_images=to_uint8) -> None:
+    """Rows: frame before, real next frame, noisy and denoised per noise level, sampled from static.
+
+    to_images turns what the model works on into uint8 pictures: to_uint8 for frames, and the
+    decoder for latents (see latent_to_images).
+    """
     was_training = unet.training
     unet.eval()
     past, clean, actions = inputs["past"], inputs["clean"], inputs["actions"]
@@ -176,7 +219,7 @@ def save_preview(unet: UNet, inputs: dict, path: Path) -> None:
     with fixed_seed(PREVIEW_SEED):
         rows.append(sampler.sample(unet, past, actions))
     unet.train(was_training)
-    frames = to_uint8(torch.cat(rows)).permute(0, 2, 3, 1).cpu().numpy()
+    frames = to_images(torch.cat(rows)).permute(0, 2, 3, 1).cpu().numpy()
     save_png(path, make_grid(frames, cols=PREVIEW_FRAMES, scale=3))
 
 
@@ -198,7 +241,7 @@ def save_rollout_preview(unet: UNet, clips: tuple[torch.Tensor, torch.Tensor], p
     save_png(path, make_grid(images, cols=ROLLOUT_STEPS // ROLLOUT_SHOW_EVERY, scale=3))
 
 
-def save_checkpoint(path: Path, unet, average, updates_averaged: int, optimizer, scaler, step: int, unet_settings: dict, args) -> None:
+def save_checkpoint(path: Path, unet, average, updates_averaged: int, optimizer, scaler, step: int, unet_settings: dict, args, latents: dict | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
     torch.save(
@@ -210,6 +253,7 @@ def save_checkpoint(path: Path, unet, average, updates_averaged: int, optimizer,
             "optimizer": optimizer.state_dict(),
             "scaler": scaler.state_dict(),
             "unet_settings": unet_settings,
+            "latents": latents,  # None for a model of frames; for a model of latents, which ones (see wm.encode_dataset)
             "args": vars(args),
         },
         temporary,
@@ -230,8 +274,21 @@ def train(args) -> None:
     torch.backends.cudnn.benchmark = True
 
     # Each item is 5 frames in a row and the 4 actions between them: 4 past frames, then the frame to predict.
-    dataset = WindowDataset(args.data, context=CONTEXT, in_memory=args.in_memory)
-    unet_settings = {"in_channels": IN_CHANNELS, "out_channels": 3, "hidden_channels": 64, "v_size": 256}
+    latents_name = getattr(args, "latents", None)
+    latent_info, to_images, channels = None, to_uint8, 3
+    if latents_name:
+        if args.rollout_every:
+            raise SystemExit("Rollout images are not made with --latents yet: wm/rollout.py rounds every generated "
+                             "frame to 8-bit, which is wrong for latents. Pass --rollout-every 0.")
+        scale, unscale = latent_scaling()
+        latent_info = json.loads(latent_paths(args.data, latents_name)[1].read_text())
+        dataset = LatentWindowDataset(args.data, latents_name, context=CONTEXT, in_memory=args.in_memory,
+                                      scale=functools.partial(scale, spread=latent_info["spread"]))
+        to_images = latent_to_images(latent_info, unscale, device)
+        channels = latent_info["latent_shape"][0]
+    else:
+        dataset = WindowDataset(args.data, context=CONTEXT, in_memory=args.in_memory)
+    unet_settings = {"in_channels": channels * (CONTEXT + 1), "out_channels": channels, "hidden_channels": 64, "v_size": 256}
     unet = build_unet(unet_settings).to(device)
     average = build_unet(unet_settings).to(device).eval().requires_grad_(False)  # the running average of the weights
     optimizer = torch.optim.AdamW(unet.parameters(), lr=args.lr, weight_decay=args.weight_decay, eps=1e-8)
@@ -242,6 +299,9 @@ def train(args) -> None:
     if args.resume:
         checkpoint = torch.load(latest, map_location=device, weights_only=False)
         require_world_model(checkpoint, latest)
+        if checkpoint["unet_settings"] != unet_settings or (checkpoint.get("latents") or {}).get("name") != latents_name:
+            raise SystemExit(f"{latest} was trained on {(checkpoint.get('latents') or {}).get('name') or 'frames'} with "
+                             f"{checkpoint['unet_settings']}; this call asks for {latents_name or 'frames'} with {unet_settings}.")
         unet.load_state_dict(checkpoint["unet"])
         optimizer.load_state_dict(checkpoint["optimizer"])
         scaler.load_state_dict(checkpoint["scaler"])
@@ -260,6 +320,9 @@ def train(args) -> None:
     weights = sum(p.numel() for p in unet.parameters())
     print(f"{device}, {weights:,} weights, {len(dataset):,} windows, batch {args.batch_size}, "
           f"updates {step:,} -> {args.updates:,}, run dir {run_dir}")
+    if latent_info:
+        print(f"training on latents {latents_name}: shape {tuple(latent_info['latent_shape'])}, spread {latent_info['spread']:.4f} "
+              f"before scaling, from {latent_info['autoencoder']}")
 
     run_dir.mkdir(parents=True, exist_ok=True)
     log_path = run_dir / "log.csv"
@@ -270,10 +333,11 @@ def train(args) -> None:
         log.writerow(["step", "loss", "lr", "seconds"])
 
     preview_inputs = make_preview_inputs(dataset, device)
-    clip_frames, clip_actions = rollout_clips(dataset, ROLLOUT_STEPS, ROLLOUT_CLIPS)
-    clips = (clip_frames.to(device), clip_actions.to(device))
+    if args.rollout_every:  # 0 turns rollout images off
+        clip_frames, clip_actions = rollout_clips(dataset, ROLLOUT_STEPS, ROLLOUT_CLIPS)
+        clips = (clip_frames.to(device), clip_actions.to(device))
     if step == 0:
-        save_preview(average, preview_inputs, run_dir / "preview_0000000.png")
+        save_preview(average, preview_inputs, run_dir / "preview_0000000.png", to_images)
 
     unet.train()
     recent_losses: list[float] = []
@@ -321,18 +385,18 @@ def train(args) -> None:
                 log_file.flush()
 
             if step % args.preview_every == 0 or step == args.updates:
-                save_preview(average, preview_inputs, run_dir / f"preview_{step:07d}.png")
+                save_preview(average, preview_inputs, run_dir / f"preview_{step:07d}.png", to_images)
 
-            if step % args.rollout_every == 0 or step == args.updates:
+            if args.rollout_every and (step % args.rollout_every == 0 or step == args.updates):
                 save_rollout_preview(average, clips, run_dir / f"rollout_{step:07d}.png")
 
             if step % args.checkpoint_every == 0 or step == args.updates:
-                save_checkpoint(latest, unet, average, updates_averaged, optimizer, scaler, step, unet_settings, args)
+                save_checkpoint(latest, unet, average, updates_averaged, optimizer, scaler, step, unet_settings, args, latent_info)
                 if step % args.keep_every == 0 or step == args.updates:
-                    save_checkpoint(run_dir / f"step_{step:07d}.pt", unet, average, updates_averaged, optimizer, scaler, step, unet_settings, args)
+                    save_checkpoint(run_dir / f"step_{step:07d}.pt", unet, average, updates_averaged, optimizer, scaler, step, unet_settings, args, latent_info)
     except KeyboardInterrupt:
         print(f"\nInterrupted at update {step:,}; saving latest.pt")
-        save_checkpoint(latest, unet, average, updates_averaged, optimizer, scaler, step, unet_settings, args)
+        save_checkpoint(latest, unet, average, updates_averaged, optimizer, scaler, step, unet_settings, args, latent_info)
     finally:
         log_file.close()
 
@@ -345,6 +409,8 @@ def main() -> None:
     parser.add_argument("--updates", type=int, default=10_000, help="total updates the run should reach")
     parser.add_argument("--resume", action="store_true", help="continue from checkpoints/<run>/latest.pt")
     parser.add_argument("--data", default="data/breakout")
+    parser.add_argument("--latents", default=None,
+                        help="train on latents of this name, made by wm.encode_dataset (such as ae_v4); default: train on frames")
     parser.add_argument("--checkpoints", default="checkpoints")
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--lr", type=float, default=1e-4)
@@ -358,7 +424,7 @@ def main() -> None:
     parser.add_argument("--in-memory", action="store_true", help="load all frames into RAM (3.7 GB) instead of reading from disk")
     parser.add_argument("--log-every", type=int, default=100)
     parser.add_argument("--preview-every", type=int, default=1000)
-    parser.add_argument("--rollout-every", type=int, default=2000, help="how often a rollout image is saved")
+    parser.add_argument("--rollout-every", type=int, default=2000, help="how often a rollout image is saved; 0 for never")
     parser.add_argument("--checkpoint-every", type=int, default=1000, help="how often latest.pt is rewritten")
     parser.add_argument("--keep-every", type=int, default=10_000, help="how often a numbered checkpoint is kept")
     parser.add_argument("--seed", type=int, default=0)

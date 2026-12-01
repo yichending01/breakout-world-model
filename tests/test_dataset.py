@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import torch
 
-from wm.dataset import WindowDataset, rollout_clips, to_model_range, to_uint8, valid_window_starts
+from wm.dataset import LatentWindowDataset, WindowDataset, latent_paths, rollout_clips, to_model_range, to_uint8, valid_window_starts
 
 
 def test_valid_starts_on_a_hand_made_example():
@@ -129,3 +129,32 @@ def test_rollout_clips_are_the_same_every_call_and_change_with_a_seed(short_data
 def test_rollout_clips_refuse_a_length_no_episode_can_hold(short_dataset):
     with pytest.raises(ValueError):
         rollout_clips(WindowDataset(short_dataset, context=4), steps=200, count=1)
+
+
+# ---- windows of latents ----
+
+
+def test_latent_windows_are_the_same_windows_as_the_frames(encoded_dataset):
+    data, _, _ = encoded_dataset
+    latents = LatentWindowDataset(data, "tiny_ae", context=4, in_memory=False)
+    frames = WindowDataset(data, context=4, in_memory=False)
+    stored = np.load(latent_paths(data, "tiny_ae")[0], mmap_mode="r")
+    assert len(latents) == len(frames) and np.array_equal(latents.starts, frames.starts)
+    for index in (0, len(latents) // 2, len(latents) - 1):
+        item, start = latents[index], int(latents.starts[index])
+        assert item["frames"].shape == (5, 4, 16, 16) and item["frames"].dtype == torch.float32
+        assert np.array_equal(item["frames"].numpy(), np.array(stored[start : start + 5]))
+        assert torch.equal(item["actions"], frames[index]["actions"])
+
+
+def test_latent_windows_go_through_the_scale_they_are_given(encoded_dataset):
+    data, _, _ = encoded_dataset
+    plain = LatentWindowDataset(data, "tiny_ae", in_memory=False)
+    scaled = LatentWindowDataset(data, "tiny_ae", in_memory=False, scale=lambda latents: latents * 3 + 1)
+    assert torch.allclose(scaled[5]["frames"], plain[5]["frames"] * 3 + 1)
+    assert plain.info["name"] == "tiny_ae" and plain.info["spread"] > 0
+
+
+def test_missing_latents_say_how_to_make_them(short_dataset):
+    with pytest.raises(FileNotFoundError, match="wm.encode_dataset"):
+        LatentWindowDataset(short_dataset, "never_made")

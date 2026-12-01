@@ -1,5 +1,6 @@
 """Load a collected dataset and sample training windows that stay inside one episode."""
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -60,6 +61,48 @@ class WindowDataset(Dataset):
             "frames": to_model_range(frames.permute(0, 3, 1, 2)),
             "actions": actions,
         }
+
+
+def latent_paths(data_dir: str | Path, name: str) -> tuple[Path, Path]:
+    """Where the latents called `name` and their description live inside a dataset folder."""
+    data_dir = Path(data_dir)
+    return data_dir / f"latents_{name}.npy", data_dir / f"latents_{name}.json"
+
+
+class LatentWindowDataset(Dataset):
+    """The same windows as WindowDataset, with each frame replaced by its latent (see wm.encode_dataset).
+
+    Each item is a dict:
+        frames   float32 (context + 1, 4, 16, 16): latents, not pictures; the last one is the target.
+                 The key is still "frames" so the training loop reads both kinds the same way.
+        actions  int64   (context,); actions[k] turned frame k into frame k + 1
+
+    `scale` is applied to each window's latents before they are returned: the latent scale,
+    which brings their spread to what the diffusion code expects. With scale=None the latents
+    come back exactly as the encoder made them. `info` is the description saved with the latents.
+    """
+
+    def __init__(self, data_dir: str | Path, name: str, context: int = 4, in_memory: bool = True, scale=None):
+        data_dir = Path(data_dir)
+        latents_path, info_path = latent_paths(data_dir, name)
+        if not latents_path.exists():
+            raise FileNotFoundError(f"{latents_path} does not exist. Make it with: python -m wm.encode_dataset --autoencoder <checkpoint> --data {data_dir}")
+        self.context = context
+        self.scale = scale
+        self.info = json.loads(info_path.read_text())
+        self.latents = np.load(latents_path, mmap_mode=None if in_memory else "r")
+        self.actions = np.load(data_dir / "actions.npy")
+        self.episode_ids = np.load(data_dir / "episode_ids.npy")
+        self.starts = valid_window_starts(self.episode_ids, context + 1)
+
+    def __len__(self) -> int:
+        return len(self.starts)
+
+    def __getitem__(self, index: int) -> dict[str, torch.Tensor]:
+        i = int(self.starts[index])
+        latents = torch.from_numpy(np.array(self.latents[i : i + self.context + 1]))
+        actions = torch.from_numpy(self.actions[i : i + self.context].astype(np.int64))
+        return {"frames": latents if self.scale is None else self.scale(latents), "actions": actions}
 
 
 def clips_at(dataset: WindowDataset, starts: np.ndarray, steps: int) -> tuple[torch.Tensor, torch.Tensor]:

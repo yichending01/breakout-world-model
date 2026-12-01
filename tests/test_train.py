@@ -1,9 +1,14 @@
 """The training loop must keep a running average of the weights, save both sets, and resume both."""
 
 import argparse
+import sys
+import types
 
+import cv2
 import pytest
 import torch
+
+import wm
 
 from wm import train
 from wm.train import average_decay, build_unet, load_checkpoint, update_average
@@ -135,3 +140,80 @@ def test_resuming_a_checkpoint_from_before_the_average_starts_one_from_the_raw_w
     # One update at decay 0.1: the average is 10% the old raw weights and 90% the new ones.
     expected = 0.1 * raw_at_6 + 0.9 * after["unet"]["last_conv.weight"]
     assert torch.allclose(after["unet_average"]["last_conv.weight"], expected, atol=1e-6)
+
+
+# ---- training on latents ----
+
+
+@pytest.fixture
+def stand_in_scale(monkeypatch):
+    """A stand-in for wm/latent.py, the latent scale, so these tests do not depend on it. Records the spread it is given."""
+    seen = []
+
+    def scale(latents, spread):
+        seen.append(spread)
+        return latents / 4
+
+    def unscale(latents, spread):
+        seen.append(spread)
+        return latents * 4
+
+    module = types.ModuleType("wm.latent")
+    module.scale, module.unscale = scale, unscale
+    monkeypatch.setitem(sys.modules, "wm.latent", module)
+    monkeypatch.setattr(wm, "latent", module, raising=False)
+    return seen
+
+
+def latent_args(tmp_path, encoded_dataset, **changes) -> argparse.Namespace:
+    data, _, _ = encoded_dataset
+    return tiny_args(tmp_path, data, **{"latents": "tiny_ae", "rollout_every": 0, **changes})
+
+
+def test_a_latent_run_builds_a_20_in_4_out_unet_and_records_its_latents(tmp_path, encoded_dataset, small_previews, stand_in_scale):
+    _, autoencoder_path, info = encoded_dataset
+    train.train(latent_args(tmp_path, encoded_dataset))
+    unet, checkpoint = load_checkpoint(tmp_path / "tiny" / "latest.pt")
+    assert checkpoint["step"] == 6
+    assert checkpoint["unet_settings"] == {"in_channels": 20, "out_channels": 4, "hidden_channels": 64, "v_size": 256}
+    assert checkpoint["latents"] == info and checkpoint["latents"]["autoencoder"] == str(autoencoder_path)
+    assert unet.first_conv.in_channels == 20 and unet.last_conv.out_channels == 4
+    # The scale and unscale were given the spread measured when the dataset was encoded.
+    assert stand_in_scale and all(spread == info["spread"] for spread in stand_in_scale)
+
+
+def test_a_latent_run_saves_previews_as_pictures_and_no_rollout_images(tmp_path, encoded_dataset, small_previews, stand_in_scale):
+    train.train(latent_args(tmp_path, encoded_dataset, preview_every=3))
+    run_dir = tmp_path / "tiny"
+    image = cv2.imread(str(run_dir / "preview_0000006.png"))
+    # 9 rows of 2 decoded 64x64 frames at 3x, with 2-pixel gaps: the same layout as a preview of frames.
+    assert image.shape == (9 * (64 * 3 + 2) + 2, 2 * (64 * 3 + 2) + 2, 3)
+    assert (run_dir / "preview_0000000.png").exists() and (run_dir / "preview_0000003.png").exists()
+    assert not list(run_dir.glob("rollout_*.png"))
+
+
+def test_a_latent_run_resumes_and_will_not_resume_as_a_run_on_frames(tmp_path, encoded_dataset, small_previews, stand_in_scale):
+    train.train(latent_args(tmp_path, encoded_dataset))
+    train.train(latent_args(tmp_path, encoded_dataset, updates=9, resume=True))
+    assert torch.load(tmp_path / "tiny" / "latest.pt", weights_only=True, map_location="cpu")["step"] == 9
+    with pytest.raises(SystemExit, match="was trained on tiny_ae"):
+        train.train(latent_args(tmp_path, encoded_dataset, updates=12, resume=True, latents=None))
+
+
+def test_a_latent_run_refuses_rollout_images(tmp_path, encoded_dataset, small_previews, stand_in_scale):
+    with pytest.raises(SystemExit, match="--rollout-every 0"):
+        train.train(latent_args(tmp_path, encoded_dataset, rollout_every=1000))
+
+
+def test_a_latent_run_without_the_latent_scale_says_what_is_missing(tmp_path, encoded_dataset, small_previews, monkeypatch):
+    monkeypatch.setitem(sys.modules, "wm.latent", None)  # makes the import fail, as if the file were not there
+    monkeypatch.delattr(wm, "latent", raising=False)
+    with pytest.raises(SystemExit, match="wm/latent.py"):
+        train.train(latent_args(tmp_path, encoded_dataset))
+
+
+def test_a_run_on_frames_records_that_it_has_no_latents(tmp_path, short_dataset, small_previews):
+    train.train(tiny_args(tmp_path, short_dataset))
+    checkpoint = torch.load(tmp_path / "tiny" / "latest.pt", weights_only=True, map_location="cpu")
+    assert checkpoint["latents"] is None
+    assert checkpoint["unet_settings"]["in_channels"] == 15 and checkpoint["unet_settings"]["out_channels"] == 3
