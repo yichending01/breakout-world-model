@@ -121,15 +121,21 @@ class WorldModel:
 def load_world_model(path: str | Path, device: str = "cpu", weights: str = "average", feedback: str | None = None) -> tuple[WorldModel, dict]:
     """Load a checkpoint made by wm.train, of frames or of latents. Returns the model and the checkpoint dict.
 
-    A model of latents also loads the autoencoder its checkpoint names, frozen and in eval mode.
+    A model of latents also loads its autoencoder, frozen and in eval mode: from inside the file
+    if it is one made by wm.export_weights, and otherwise from the path the checkpoint names.
     """
     unet, checkpoint = load_checkpoint(path, device, weights)
     info = checkpoint.get("latents")
     if not info:
         return WorldModel(unet, feedback=feedback), checkpoint
-    from wm.train_autoencoder import load_autoencoder  # here, not at the top: the checks import this module and that one imports them
+    from wm.train_autoencoder import build_autoencoder, load_autoencoder  # here, not at the top: the checks import this module and that one imports them
 
-    autoencoder, _ = load_autoencoder(info["autoencoder"], device)
+    if "autoencoder" in checkpoint:
+        autoencoder = build_autoencoder(checkpoint["autoencoder_settings"]).to(device)
+        autoencoder.load_state_dict(checkpoint["autoencoder"])
+        autoencoder.eval()
+    else:
+        autoencoder, _ = load_autoencoder(info["autoencoder"], device)
     return WorldModel(unet, autoencoder.requires_grad_(False), info["spread"], feedback), checkpoint
 
 

@@ -9,6 +9,13 @@ the settings needed to rebuild the U-Net, and the update count. It contains noth
 tensors and plain values, so `torch.load(..., weights_only=True)` can read it and it
 cannot run code when loaded. Every script that takes --checkpoint accepts it; training
 cannot resume from it.
+
+    python -m wm.export_weights --checkpoint checkpoints/latent_v1/latest.pt --out breakout_world_model_latent.pt
+
+A model of latents is no use without the autoencoder that made its latents, so its exported
+file also holds that autoencoder's weights and settings (2.4 MB more) and the description of
+the latents, including the spread the latent scale needs. The file then works on its own:
+nothing has to be at the path the training checkpoint pointed to.
 """
 
 import argparse
@@ -28,6 +35,18 @@ def export_weights(checkpoint_path: str | Path, out: str | Path, weights: str = 
         "unet_settings": dict(checkpoint["unet_settings"]),
         "weights": checkpoint["weights_loaded"],
     }
+    latents = checkpoint.get("latents")
+    if latents:
+        exported["latents"] = dict(latents)
+        if "autoencoder" in checkpoint:  # already an exported file: carry its autoencoder along
+            exported["autoencoder"] = checkpoint["autoencoder"]
+            exported["autoencoder_settings"] = dict(checkpoint["autoencoder_settings"])
+        else:
+            from wm.train_autoencoder import load_autoencoder  # here, not at the top: that module imports wm.train
+
+            autoencoder, saved = load_autoencoder(latents["autoencoder"], "cpu")
+            exported["autoencoder"] = autoencoder.state_dict()
+            exported["autoencoder_settings"] = dict(saved["autoencoder_settings"])
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     torch.save(exported, out)
@@ -44,6 +63,8 @@ def main() -> None:
     exported = export_weights(args.checkpoint, args.out, args.weights)
     size = Path(args.out).stat().st_size / 1e6
     print(f"Saved the {exported['weights']} weights of update {exported['step']:,} to {args.out} ({size:.1f} MB)")
+    if "autoencoder" in exported:
+        print(f"  with the autoencoder from {exported['latents']['autoencoder']} and the latents' spread, {exported['latents']['spread']:.4f}")
 
 
 if __name__ == "__main__":

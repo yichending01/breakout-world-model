@@ -42,11 +42,15 @@ def average_checkpoints(paths: list[Path], out: Path) -> dict:
     settings = checkpoints[-1]["unet_settings"]
     if any(checkpoint["unet_settings"] != settings for checkpoint in checkpoints):
         raise SystemExit("The checkpoints do not all hold the same U-Net; they cannot be averaged.")
+    latents = checkpoints[-1].get("latents")  # None for a model of frames
+    if any(checkpoint.get("latents") != latents for checkpoint in checkpoints):
+        raise SystemExit("The checkpoints were not all trained on the same latents; they cannot be averaged.")
     unet = build_unet(settings)
     result = {
         "step": checkpoints[-1]["step"],
         "unet": average_weights(unet, [checkpoint["unet"] for checkpoint in checkpoints]),
         "unet_settings": settings,
+        "latents": latents,
         "averaged_from": [checkpoint["step"] for checkpoint in checkpoints],
     }
     unet.load_state_dict(result["unet"])  # fails loudly if anything is missing or the wrong shape

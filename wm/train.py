@@ -60,7 +60,6 @@ from wm.frame_grid import make_grid, save_png
 from wm.unet import UNet
 
 CONTEXT = 4  # past frames and past actions per window; settled in the plan
-IN_CHANNELS = 3 * (CONTEXT + 1)  # the noisy next frame stacked with the past frames
 
 PREVIEW_SIGMAS = (0.3, 1.0, 5.0)
 PREVIEW_FRAMES = 8
@@ -84,7 +83,7 @@ def require_world_model(checkpoint: dict, path: str | Path) -> None:
     if in_channels == checkpoint["unet_settings"]["out_channels"]:
         raise SystemExit(
             f"{path} holds a U-Net with {in_channels} input channels: the single-frame model from session 2. "
-            f"The U-Net now takes {IN_CHANNELS} channels and the past actions, so it cannot load those weights. "
+            "A world model's U-Net also takes the 4 past frames and the past actions, so it cannot load those weights. "
             "Check out commit 552a7f9 to use that checkpoint."
         )
 

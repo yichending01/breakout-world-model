@@ -46,3 +46,36 @@ def test_checkpoints_of_different_networks_are_refused(tmp_path):
     save(tmp_path / "b.pt", 20, seed=2, settings={**SETTINGS, "hidden_channels": 32})
     with pytest.raises(SystemExit):
         average_checkpoints([tmp_path / "a.pt", tmp_path / "b.pt"], tmp_path / "out.pt")
+
+
+# ---- models of latents ----
+
+LATENT_SETTINGS = {"in_channels": 20, "out_channels": 4, "hidden_channels": 64, "v_size": 256}
+
+
+def save_latent(path, step: int, seed: int, name: str):
+    torch.manual_seed(seed)
+    info = {"name": name, "autoencoder": f"checkpoints/{name}/latest.pt", "spread": 3.3, "latent_shape": [4, 16, 16]}
+    torch.save({"step": step, "unet": build_unet(LATENT_SETTINGS).state_dict(), "unet_settings": LATENT_SETTINGS, "latents": info}, path)
+    return info
+
+
+def test_an_average_of_latent_checkpoints_keeps_the_record_of_its_latents(tmp_path):
+    info = save_latent(tmp_path / "a.pt", 10, seed=1, name="ae")
+    save_latent(tmp_path / "b.pt", 20, seed=2, name="ae")
+    result = average_checkpoints([tmp_path / "a.pt", tmp_path / "b.pt"], tmp_path / "out" / "avg.pt")
+    assert result["latents"] == info
+    assert torch.load(tmp_path / "out" / "avg.pt", weights_only=True)["latents"] == info
+
+
+def test_checkpoints_trained_on_different_latents_are_refused(tmp_path):
+    save_latent(tmp_path / "a.pt", 10, seed=1, name="ae_one")
+    save_latent(tmp_path / "b.pt", 20, seed=2, name="ae_two")
+    with pytest.raises(SystemExit, match="same latents"):
+        average_checkpoints([tmp_path / "a.pt", tmp_path / "b.pt"], tmp_path / "out" / "avg.pt")
+
+
+def test_an_average_of_frame_checkpoints_records_no_latents(tmp_path):
+    save(tmp_path / "a.pt", 10, seed=1)
+    save(tmp_path / "b.pt", 20, seed=2)
+    assert average_checkpoints([tmp_path / "a.pt", tmp_path / "b.pt"], tmp_path / "out" / "avg.pt")["latents"] is None
