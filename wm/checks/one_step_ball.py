@@ -49,8 +49,7 @@ import torch
 
 from wm import world
 from wm.checks.ball_survival import ON_TRACK, ball_positions, recorded_centres
-from wm.dataset import WindowDataset, clips_at, to_uint8, valid_window_starts
-from wm.train import CONTEXT
+from wm.dataset import CONTEXT, WindowDataset, clips_at, to_uint8, valid_window_starts
 
 WINDOWS = 10_000
 CLOSE = 1.0  # pixels: the tighter bar

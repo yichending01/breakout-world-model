@@ -21,8 +21,7 @@ import numpy as np
 import torch
 
 from wm import world
-from wm.dataset import WindowDataset
-from wm.train import CONTEXT
+from wm.dataset import CONTEXT, WindowDataset
 
 
 def time_frames(model, frames: torch.Tensor, actions: torch.Tensor, steps: int, warmup: int = 10) -> np.ndarray:

@@ -30,11 +30,10 @@ import numpy as np
 import torch
 
 from wm import sampler, world
-from wm.dataset import WindowDataset, to_uint8
+from wm.dataset import CONTEXT, WindowDataset, to_uint8
 from wm.env import LEFT, RIGHT
 from wm.tools.frame_grid import make_grid, save_png
 from wm.checks.paddle import find_paddle, room_to_move
-from wm.train import CONTEXT
 
 WALL_MARGIN = 10  # columns
 MIN_GAP = 5.0  # columns

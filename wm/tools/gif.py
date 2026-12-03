@@ -11,8 +11,8 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from wm.env import FPS
 
-FPS = 15  # the emulator runs at 60 frames a second and the dataset keeps every 4th
 BACKGROUND = 40  # grey level between cells, the same as frame_grid.make_grid
 CAPTION_HEIGHT = 18
 CAPTION_COLOUR = (230, 230, 230)

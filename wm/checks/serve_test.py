@@ -33,10 +33,9 @@ import torch
 
 from wm import world
 from wm.checks.ball import detect_ball
-from wm.dataset import WindowDataset, to_uint8
+from wm.dataset import CONTEXT, WindowDataset, to_uint8
 from wm.env import FIRE, NOOP
 from wm.tools.frame_grid import make_grid, save_png
-from wm.train import CONTEXT
 
 HOLD = 10  # steps the action is held
 WINDOWS = 500

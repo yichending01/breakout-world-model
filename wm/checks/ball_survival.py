@@ -40,11 +40,9 @@ import torch
 
 from wm import world
 from wm.checks.ball import detect_ball
-from wm.dataset import WindowDataset, clips_at, to_uint8
+from wm.dataset import CONTEXT, WindowDataset, clips_at, to_uint8
 from wm.checks.drift import pick_clips
-from wm.env import BALL_HEIGHT, BALL_WIDTH, raw_to_small
-from wm.tools.gif import FPS
-from wm.train import CONTEXT
+from wm.env import BALL_HEIGHT, BALL_WIDTH, FPS, raw_to_small
 
 HORIZONS = (15, 45, 75)  # steps: 1, 3 and 5 seconds
 CLIPS = 1024

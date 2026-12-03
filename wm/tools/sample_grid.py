@@ -21,9 +21,8 @@ import numpy as np
 import torch
 
 from wm import sampler, world
-from wm.dataset import WindowDataset, to_uint8
+from wm.dataset import CONTEXT, WindowDataset, to_uint8
 from wm.tools.frame_grid import make_grid, save_png
-from wm.train import CONTEXT
 
 
 def main() -> None:

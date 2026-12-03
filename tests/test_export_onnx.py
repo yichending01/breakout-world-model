@@ -12,7 +12,7 @@ onnxruntime = pytest.importorskip("onnxruntime")
 from wm import world
 from page import export_onnx
 from wm.env import NOOP
-from wm.train import CONTEXT
+from wm.dataset import CONTEXT
 from wm.train_autoencoder import load_autoencoder
 from wm.unet import UNet
 

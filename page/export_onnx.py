@@ -36,10 +36,8 @@ import numpy as np
 import torch
 
 from wm import world
-from wm.dataset import to_model_range, to_uint8
-from wm.env import FIRE, LEFT, NOOP, RIGHT
-from wm.tools.gif import FPS
-from wm.train import CONTEXT
+from wm.dataset import CONTEXT, to_model_range, to_uint8
+from wm.env import FIRE, FPS, LEFT, NOOP, RIGHT
 
 OPSET = 17
 MODEL_FILE, WINDOW_FILE, FRAME_FILE, INFO_FILE = "model.onnx", "start_window.bin", "start_frame.png", "model.json"

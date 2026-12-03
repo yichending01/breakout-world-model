@@ -19,9 +19,8 @@ from pathlib import Path
 import torch
 
 from wm import world
-from wm.dataset import WindowDataset, rollout_clips, to_uint8
+from wm.dataset import CONTEXT, WindowDataset, rollout_clips, to_uint8
 from wm.tools.gif import comparison_frames, save_gif
-from wm.train import CONTEXT
 
 
 def to_images(frames: torch.Tensor):

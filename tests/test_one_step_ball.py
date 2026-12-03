@@ -6,9 +6,8 @@ import torch
 
 from wm.checks import one_step_ball
 from wm.checks.ball_survival import recorded_centres
-from wm.dataset import WindowDataset
+from wm.dataset import CONTEXT, WindowDataset
 from wm.checks.one_step_ball import VERSIONS, eligible_starts, pick_windows, summarize
-from wm.train import CONTEXT
 
 NAN = np.nan
 

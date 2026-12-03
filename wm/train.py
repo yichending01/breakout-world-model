@@ -55,11 +55,10 @@ import torch
 from torch.utils.data import DataLoader, RandomSampler
 
 from wm import edm, rollout, sampler
-from wm.dataset import LatentWindowDataset, WindowDataset, latent_paths, rollout_clips, to_uint8
+from wm.dataset import CONTEXT, LatentWindowDataset, WindowDataset, latent_paths, rollout_clips, to_uint8
 from wm.tools.frame_grid import make_grid, save_png
 from wm.unet import UNet
 
-CONTEXT = 4  # past frames and past actions per window; settled in the plan
 
 PREVIEW_SIGMAS = (0.3, 1.0, 5.0)
 PREVIEW_FRAMES = 8

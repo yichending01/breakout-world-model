@@ -7,6 +7,8 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
+CONTEXT = 4  # past frames and past actions the model is given; settled in the plan
+
 
 def to_model_range(frames_uint8: torch.Tensor) -> torch.Tensor:
     """uint8 [0, 255] -> float32 [-1, 1]. Use this going into the model."""

@@ -19,7 +19,7 @@ import csv
 import json
 from pathlib import Path
 
-from wm.tools.gif import FPS
+from wm.env import FPS
 
 PANELS = (("on_track", "On the real ball's path"), ("elsewhere", "A ball somewhere else"), ("no_ball", "No ball"))
 SERIES = (("pixel", "Pixel model"), ("latent", "Latent model"))

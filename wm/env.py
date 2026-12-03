@@ -7,6 +7,7 @@ import numpy as np
 
 ENV_ID = "ALE/Breakout-v5"
 FRAME_SIZE = 64
+FPS = 15  # frames a second in a dataset: the emulator runs at 60 and each step holds its action for 4 of them
 
 NOOP, FIRE, RIGHT, LEFT = 0, 1, 2, 3
 NUM_ACTIONS = 4

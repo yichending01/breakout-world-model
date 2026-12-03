@@ -36,9 +36,8 @@ import torch
 from PIL import Image, ImageDraw, ImageFont
 
 from wm import world
-from wm.dataset import WindowDataset, clips_at, to_uint8, valid_window_starts
-from wm.tools.gif import FPS
-from wm.train import CONTEXT
+from wm.dataset import CONTEXT, WindowDataset, clips_at, to_uint8, valid_window_starts
+from wm.env import FPS
 
 STEPS = 1000
 CLIPS = 256
