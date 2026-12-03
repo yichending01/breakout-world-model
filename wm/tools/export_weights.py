@@ -1,6 +1,6 @@
 """Write the weights of a trained model to a small file that is safe to share.
 
-    python -m wm.export_weights --checkpoint checkpoints/pixel_v2/step_0500000.pt --out breakout_world_model.pt
+    python -m wm.tools.export_weights --checkpoint checkpoints/pixel_v2/step_0500000.pt --out breakout_world_model.pt
 
 A training checkpoint is 51 MB: it holds the raw weights, their running average and the
 optimizer's state. Playing or checking the model needs only one set of weights, which is
@@ -10,7 +10,7 @@ tensors and plain values, so `torch.load(..., weights_only=True)` can read it an
 cannot run code when loaded. Every script that takes --checkpoint accepts it; training
 cannot resume from it.
 
-    python -m wm.export_weights --checkpoint checkpoints/latent_v1/latest.pt --out breakout_world_model_latent.pt
+    python -m wm.tools.export_weights --checkpoint checkpoints/latent_v1/latest.pt --out breakout_world_model_latent.pt
 
 A model of latents is no use without the autoencoder that made its latents, so its exported
 file also holds that autoencoder's weights and settings (2.4 MB more) and the description of

@@ -1,7 +1,7 @@
 """Export one step of a world model to a single ONNX file, for the playable page in docs/.
 
     pip install onnx onnxruntime      # not in requirements.txt: only this script needs them
-    python -m wm.export_onnx --checkpoint checkpoints/release/breakout_world_model_latent_500k.pt --out docs/model
+    python -m page.export_onnx --checkpoint checkpoints/release/breakout_world_model_latent_500k.pt --out docs/model
 
 What is exported is wm.world.WorldModel.step, traced as it stands: the sampler's three denoising
 calls, and for a model of latents the unscaling and the decoder. None of it is rewritten for the
@@ -38,7 +38,7 @@ import torch
 from wm import world
 from wm.dataset import to_model_range, to_uint8
 from wm.env import FIRE, LEFT, NOOP, RIGHT
-from wm.gif import FPS
+from wm.tools.gif import FPS
 from wm.train import CONTEXT
 
 OPSET = 17
@@ -136,8 +136,8 @@ def check(out_dir: str | Path, steps: int = 300) -> dict:
     """Let the scripted player play inside the exported file. Returns what it saw."""
     import time
 
-    from wm.ball import detect_ball
-    from wm.paddle import find_paddle
+    from wm.checks.ball import detect_ball
+    from wm.checks.paddle import find_paddle
     from wm.play import AutoPlayer
 
     from PIL import Image

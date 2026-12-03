@@ -185,7 +185,7 @@ def test_loading_a_checkpoint_of_latents_brings_its_autoencoder_and_spread(tmp_p
 
 
 def test_timing_returns_one_positive_time_per_frame(latent_model):
-    from wm.time_frames import time_frames
+    from wm.checks.time_frames import time_frames
 
     frames, actions = frames_and_actions()
     times = time_frames(latent_model("tidied"), frames[:1], actions[:1, :4], steps=3, warmup=1)

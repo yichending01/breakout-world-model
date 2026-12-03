@@ -1,7 +1,7 @@
 """The action-swap test: does the paddle go where the action says?
 
-    python -m wm.action_swap --checkpoint checkpoints/pixel_v1/latest.pt
-    python -m wm.action_swap --checkpoint checkpoints/pixel_v1/step_0050000.pt --windows 2000
+    python -m wm.checks.action_swap --checkpoint checkpoints/pixel_v1/latest.pt
+    python -m wm.checks.action_swap --checkpoint checkpoints/pixel_v1/step_0050000.pt --windows 2000
 
 The test definition:
 
@@ -32,8 +32,8 @@ import torch
 from wm import sampler, world
 from wm.dataset import WindowDataset, to_uint8
 from wm.env import LEFT, RIGHT
-from wm.frame_grid import make_grid, save_png
-from wm.paddle import find_paddle, room_to_move
+from wm.tools.frame_grid import make_grid, save_png
+from wm.checks.paddle import find_paddle, room_to_move
 from wm.train import CONTEXT
 
 WALL_MARGIN = 10  # columns

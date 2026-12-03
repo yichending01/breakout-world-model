@@ -1,6 +1,6 @@
 """Average the weights of several checkpoints from one run into a new checkpoint.
 
-    python -m wm.average_checkpoints --run pixel_v1 --first 210000 --last 250000 --out-run pixel_v1_avg
+    python -m wm.tools.average_checkpoints --run pixel_v1 --first 210000 --last 250000 --out-run pixel_v1_avg
 
 With a constant learning rate the weights keep moving to the end of training, and a
 behaviour the data shows rarely (serving a ball, about one window in 200) swings from

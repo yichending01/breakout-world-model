@@ -24,7 +24,7 @@ Everything for a run goes in checkpoints/<run>/:
                                         rmse              error per pixel value, on the 0 to 255 scale
                                         latent_std        spread of the latents, before any scaling
 
-The ball check uses the detector and the 3-pixel distance of wm/ball_survival.py. It reports
+The ball check uses the detector and the 3-pixel distance of wm/checks/ball_survival.py. It reports
 numbers only: what counts as good enough to go on is the owner's call.
 
 The preview and the ball check always use the same frames, so two steps of a run, or two
@@ -56,10 +56,10 @@ import numpy as np
 import torch
 
 from wm.autoencoder import Autoencoder, autoencoder_loss
-from wm.ball_survival import ON_TRACK, ball_positions, recorded_centres
+from wm.checks.ball_survival import ON_TRACK, ball_positions, recorded_centres
 from wm.dataset import WindowDataset, to_model_range, to_uint8
 from wm.env import BALL_HEIGHT, BALL_WIDTH, FRAME_SIZE, RAW_HEIGHT, RAW_WIDTH
-from wm.frame_grid import make_grid, save_png
+from wm.tools.frame_grid import make_grid, save_png
 from wm.train import batches
 
 FRAME_CHANNELS = 3

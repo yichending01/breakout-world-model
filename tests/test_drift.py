@@ -6,9 +6,10 @@ import numpy as np
 import pytest
 import torch
 
-from wm import drift, rollout
+from wm import rollout
+from wm.checks import drift
 from wm.dataset import WindowDataset
-from wm.drift import THRESHOLD, first_crossings, frame_errors, horizon, pick_clips, summarize, unrelated_partner
+from wm.checks.drift import THRESHOLD, first_crossings, frame_errors, horizon, pick_clips, summarize, unrelated_partner
 
 
 def stack(value: int, batch: int = 2, steps: int = 3) -> torch.Tensor:

@@ -1,7 +1,7 @@
 """The drift curve: how fast does a rollout move away from what the real game showed?
 
-    python -m wm.drift --checkpoint checkpoints/pixel_v1/latest.pt
-    python -m wm.drift --checkpoint checkpoints/pixel_v1/step_0050000.pt --clips 64 --steps 450
+    python -m wm.checks.drift --checkpoint checkpoints/pixel_v1/latest.pt
+    python -m wm.checks.drift --checkpoint checkpoints/pixel_v1/step_0050000.pt --clips 64 --steps 450
 
 The definition:
 
@@ -37,7 +37,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from wm import world
 from wm.dataset import WindowDataset, clips_at, to_uint8, valid_window_starts
-from wm.gif import FPS
+from wm.tools.gif import FPS
 from wm.train import CONTEXT
 
 STEPS = 1000

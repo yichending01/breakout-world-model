@@ -1,8 +1,8 @@
 """Time how long a trained world model takes to make one frame, one at a time, as the playable demo does.
 
-    python -m wm.time_frames --checkpoint checkpoints/pixel_v2/latest.pt
-    python -m wm.time_frames --checkpoint checkpoints/latent_v1/latest.pt --feedback tidied
-    python -m wm.time_frames --checkpoint checkpoints/latent_v1/latest.pt --device cpu
+    python -m wm.checks.time_frames --checkpoint checkpoints/pixel_v2/latest.pt
+    python -m wm.checks.time_frames --checkpoint checkpoints/latent_v1/latest.pt --feedback tidied
+    python -m wm.checks.time_frames --checkpoint checkpoints/latent_v1/latest.pt --device cpu
 
 One frame is one call of the model's step: 3 denoising rounds, the feedback, and for a model
 of latents the decoder that turns the new latent into a picture. Encoding the 4 start frames

@@ -2,7 +2,7 @@
 
 import torch
 
-from wm.export_weights import export_weights
+from wm.tools.export_weights import export_weights
 from wm.train import build_unet, load_checkpoint
 
 SETTINGS = {"in_channels": 15, "out_channels": 3, "hidden_channels": 64, "v_size": 256}

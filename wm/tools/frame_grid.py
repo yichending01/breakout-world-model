@@ -1,6 +1,6 @@
 """Tile frames into one image for checking by eye.
 
-    python -m wm.frame_grid --data data/breakout --out data/breakout/grid.png
+    python -m wm.tools.frame_grid --data data/breakout --out data/breakout/grid.png
 """
 
 import argparse

@@ -4,10 +4,10 @@ import numpy as np
 import pytest
 import torch
 
-from wm import one_step_ball
-from wm.ball_survival import recorded_centres
+from wm.checks import one_step_ball
+from wm.checks.ball_survival import recorded_centres
 from wm.dataset import WindowDataset
-from wm.one_step_ball import VERSIONS, eligible_starts, pick_windows, summarize
+from wm.checks.one_step_ball import VERSIONS, eligible_starts, pick_windows, summarize
 from wm.train import CONTEXT
 
 NAN = np.nan

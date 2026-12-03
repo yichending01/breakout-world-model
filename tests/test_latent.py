@@ -1,7 +1,7 @@
 """The latent scale must bring latents to the spread the diffusion code assumes, and undo itself exactly.
 
 These run once wm/latent.py exists. It needs scale(latents, spread) and unscale(latents, spread),
-where spread is the standard deviation measured by wm.encode_dataset.
+where spread is the standard deviation measured by wm.data.encode_dataset.
 """
 
 import pytest

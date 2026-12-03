@@ -8,7 +8,7 @@ import pytest
 import torch
 
 from wm import train_autoencoder
-from wm.ball import detect_ball
+from wm.checks.ball import detect_ball
 from wm.dataset import WindowDataset
 from wm.train_autoencoder import FramesWithBall, ball_check, ball_mask, build_autoencoder, load_autoencoder, pick_check_frames, rebuild
 

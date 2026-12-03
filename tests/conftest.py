@@ -1,6 +1,6 @@
 import pytest
 
-from wm.collect import collect
+from wm.data.collect import collect
 
 # 400 emulator frames = 100 steps per episode, so a short collection crosses
 # several episode boundaries, all of them truncations.
@@ -28,14 +28,14 @@ def natural_dataset(tmp_path_factory):
 def encoded_dataset(short_dataset, tmp_path_factory):
     """A copy of the short dataset, encoded by a small untrained autoencoder saved as tiny_ae/latest.pt.
 
-    Returns (dataset folder, autoencoder checkpoint path, the description wm.encode_dataset wrote).
+    Returns (dataset folder, autoencoder checkpoint path, the description wm.data.encode_dataset wrote).
     """
     import argparse
     import shutil
 
     import torch
 
-    from wm.encode_dataset import encode_dataset
+    from wm.data.encode_dataset import encode_dataset
     from wm.train_autoencoder import build_autoencoder, save_checkpoint
 
     data = tmp_path_factory.mktemp("encoded") / "data"

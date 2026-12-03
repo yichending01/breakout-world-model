@@ -4,10 +4,11 @@ import numpy as np
 import pytest
 import torch
 
-from wm import sampler, serve_test
+from wm import sampler
+from wm.checks import serve_test
 from wm.dataset import WindowDataset, to_model_range
 from wm.env import FIRE, LEFT, NOOP
-from wm.serve_test import HOLD, ball_found, hold, pick_windows, summarize
+from wm.checks.serve_test import HOLD, ball_found, hold, pick_windows, summarize
 
 # One pixel at 180: a total brightness of 180, inside the 140 to 195 a real ball measures.
 BALL = torch.tensor([180, 65, 65], dtype=torch.uint8)

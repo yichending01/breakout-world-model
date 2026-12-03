@@ -4,8 +4,8 @@ This measures speed only. The data is random and the loss is a plain squared
 error against a random target, not the EDM loss; one update costs the same
 either way, because the time goes into the U-Net's forward and backward pass.
 
-    python -m wm.time_updates                      # 15 input channels: noisy frame + 4 past frames
-    python -m wm.time_updates --in-channels 3      # the single-frame input of session 2
+    python -m wm.tools.time_updates                      # 15 input channels: noisy frame + 4 past frames
+    python -m wm.tools.time_updates --in-channels 3      # the single-frame input of session 2
 """
 
 import argparse

@@ -1,7 +1,7 @@
 """The serve test: with no ball on screen, does FIRE bring one, and does doing nothing bring none?
 
-    python -m wm.serve_test --checkpoint checkpoints/pixel_v1/latest.pt
-    python -m wm.serve_test --checkpoint checkpoints/pixel_v1/step_0050000.pt --windows 1000
+    python -m wm.checks.serve_test --checkpoint checkpoints/pixel_v1/latest.pt
+    python -m wm.checks.serve_test --checkpoint checkpoints/pixel_v1/step_0050000.pt --windows 1000
 
 The definition:
 
@@ -32,10 +32,10 @@ import numpy as np
 import torch
 
 from wm import world
-from wm.ball import detect_ball
+from wm.checks.ball import detect_ball
 from wm.dataset import WindowDataset, to_uint8
 from wm.env import FIRE, NOOP
-from wm.frame_grid import make_grid, save_png
+from wm.tools.frame_grid import make_grid, save_png
 from wm.train import CONTEXT
 
 HOLD = 10  # steps the action is held

@@ -1,6 +1,6 @@
 """Encode a collected dataset with a trained autoencoder: one latent per frame, saved once.
 
-    python -m wm.encode_dataset --autoencoder checkpoints/ae_v4/latest.pt --data data/breakout
+    python -m wm.data.encode_dataset --autoencoder checkpoints/ae_v4/latest.pt --data data/breakout
 
 Written next to frames.npy, named after the autoencoder's run folder (here "ae_v4"):
     latents_ae_v4.npy    (N, 4, 16, 16) float32, exactly as the encoder returns them: not scaled

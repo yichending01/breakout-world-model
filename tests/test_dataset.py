@@ -156,5 +156,5 @@ def test_latent_windows_go_through_the_scale_they_are_given(encoded_dataset):
 
 
 def test_missing_latents_say_how_to_make_them(short_dataset):
-    with pytest.raises(FileNotFoundError, match="wm.encode_dataset"):
+    with pytest.raises(FileNotFoundError, match="wm.data.encode_dataset"):
         LatentWindowDataset(short_dataset, "never_made")

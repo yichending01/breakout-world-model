@@ -1,8 +1,8 @@
 """Roll a trained world model out and save a GIF of it beside the real game.
 
-    python -m wm.rollout_gif --checkpoint checkpoints/pixel_v1/latest.pt
-    python -m wm.rollout_gif --checkpoint checkpoints/pixel_v1/step_0050000.pt --steps 150 --count 6
-    python -m wm.rollout_gif --checkpoint checkpoints/pixel_v1/latest.pt --device cpu   # leave the GPU to a training run
+    python -m wm.tools.rollout_gif --checkpoint checkpoints/pixel_v1/latest.pt
+    python -m wm.tools.rollout_gif --checkpoint checkpoints/pixel_v1/step_0050000.pt --steps 150 --count 6
+    python -m wm.tools.rollout_gif --checkpoint checkpoints/pixel_v1/latest.pt --device cpu   # leave the GPU to a training run
 
 Each column is one recorded clip from the dataset. The model is given the clip's first
 4 frames and its actions, and from then on only sees its own frames. The top row is
@@ -20,7 +20,7 @@ import torch
 
 from wm import world
 from wm.dataset import WindowDataset, rollout_clips, to_uint8
-from wm.gif import comparison_frames, save_gif
+from wm.tools.gif import comparison_frames, save_gif
 from wm.train import CONTEXT
 
 

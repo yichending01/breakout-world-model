@@ -1,11 +1,11 @@
 """Chart of where the ball is at every step of a rollout, for the pixel model and the latent model.
 
-    python -m wm.ball_survival --checkpoint <pixel checkpoint>  --data data/breakout_heldout --every-step --out checkpoints/ball_by_step/pixel
-    python -m wm.ball_survival --checkpoint <latent checkpoint> --data data/breakout_heldout --every-step --out checkpoints/ball_by_step/latent
-    python -m wm.ball_by_step_chart --pixel checkpoints/ball_by_step/pixel/ball_survival_steps_0500000.json \
+    python -m wm.checks.ball_survival --checkpoint <pixel checkpoint>  --data data/breakout_heldout --every-step --out checkpoints/ball_by_step/pixel
+    python -m wm.checks.ball_survival --checkpoint <latent checkpoint> --data data/breakout_heldout --every-step --out checkpoints/ball_by_step/latent
+    python -m page.ball_by_step_chart --pixel checkpoints/ball_by_step/pixel/ball_survival_steps_0500000.json \
         --latent checkpoints/ball_by_step/latent/ball_survival_steps_0500000.json --out checkpoints/ball_by_step/ball_by_step.svg
 
-Three small panels with one shared scale, one per state of wm.ball_survival: the ball is on the real
+Three small panels with one shared scale, one per state of wm.checks.ball_survival: the ball is on the real
 ball's path, a ball is somewhere else, there is no ball. Each has a line for the pixel model and one
 for the latent model; the first panel also shows what the same detector scores on the real game.
 The question the chart answers is whether the two models part at once or drift apart.
@@ -19,7 +19,7 @@ import csv
 import json
 from pathlib import Path
 
-from wm.gif import FPS
+from wm.tools.gif import FPS
 
 PANELS = (("on_track", "On the real ball's path"), ("elsewhere", "A ball somewhere else"), ("no_ball", "No ball"))
 SERIES = (("pixel", "Pixel model"), ("latent", "Latent model"))
@@ -63,7 +63,7 @@ def load(path: str | Path) -> dict:
     """The every-step series of one ball_survival_steps_<step>.json, with its header."""
     data = json.loads(Path(path).read_text())
     if "every_step" not in data:
-        raise SystemExit(f"{path} has no every-step results: run wm.ball_survival with --every-step")
+        raise SystemExit(f"{path} has no every-step results: run wm.checks.ball_survival with --every-step")
     return data
 
 

@@ -1,6 +1,6 @@
 """Collect Breakout frames with the mixed policy.
 
-    python -m wm.collect --frames 300000 --out data/breakout
+    python -m wm.data.collect --frames 300000 --out data/breakout
 
 Writes these arrays, all of length N, plus meta.json:
 
@@ -24,9 +24,9 @@ from pathlib import Path
 
 import numpy as np
 
-from wm.ball import detect_ball
+from wm.checks.ball import detect_ball
 from wm.env import ENV_ID, FRAME_SIZE, NUM_ACTIONS, ball_position, make_env, resize_frame
-from wm.policy import MixedPolicy
+from wm.data.policy import MixedPolicy
 
 ARRAY_NAMES = ("frames", "actions", "episode_ids", "ball_xy", "bricks_cleared", "skilled_episode")
 

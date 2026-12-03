@@ -122,7 +122,7 @@ def load_world_model(path: str | Path, device: str = "cpu", weights: str = "aver
     """Load a checkpoint made by wm.train, of frames or of latents. Returns the model and the checkpoint dict.
 
     A model of latents also loads its autoencoder, frozen and in eval mode: from inside the file
-    if it is one made by wm.export_weights, and otherwise from the path the checkpoint names.
+    if it is one made by wm.tools.export_weights, and otherwise from the path the checkpoint names.
     """
     unet, checkpoint = load_checkpoint(path, device, weights)
     info = checkpoint.get("latents")

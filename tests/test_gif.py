@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from wm.gif import BACKGROUND, cell_origin, comparison_frames, save_gif
+from wm.tools.gif import BACKGROUND, cell_origin, comparison_frames, save_gif
 
 
 def read_gif(path) -> tuple[np.ndarray, list[int]]:

@@ -70,7 +70,7 @@ def latent_paths(data_dir: str | Path, name: str) -> tuple[Path, Path]:
 
 
 class LatentWindowDataset(Dataset):
-    """The same windows as WindowDataset, with each frame replaced by its latent (see wm.encode_dataset).
+    """The same windows as WindowDataset, with each frame replaced by its latent (see wm.data.encode_dataset).
 
     Each item is a dict:
         frames   float32 (context + 1, 4, 16, 16): latents, not pictures; the last one is the target.
@@ -86,7 +86,7 @@ class LatentWindowDataset(Dataset):
         data_dir = Path(data_dir)
         latents_path, info_path = latent_paths(data_dir, name)
         if not latents_path.exists():
-            raise FileNotFoundError(f"{latents_path} does not exist. Make it with: python -m wm.encode_dataset --autoencoder <checkpoint> --data {data_dir}")
+            raise FileNotFoundError(f"{latents_path} does not exist. Make it with: python -m wm.data.encode_dataset --autoencoder <checkpoint> --data {data_dir}")
         self.context = context
         self.scale = scale
         self.info = json.loads(info_path.read_text())

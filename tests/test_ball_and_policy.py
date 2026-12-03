@@ -4,10 +4,10 @@ import cv2
 import numpy as np
 import pytest
 
-from wm.ball import detect_ball
+from wm.checks.ball import detect_ball
 from wm.env import FIRE, NUM_ACTIONS, ball_position, make_env, raw_to_small, resize_frame
-from wm.frame_grid import make_grid
-from wm.policy import MixedPolicy
+from wm.tools.frame_grid import make_grid
+from wm.data.policy import MixedPolicy
 
 
 def load_ball_data(path):

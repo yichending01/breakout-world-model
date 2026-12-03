@@ -1,7 +1,7 @@
 """Ball survival: at 1, 3 and 5 seconds into a rollout, where is the model's ball?
 
-    python -m wm.ball_survival --checkpoint checkpoints/pixel_v1/latest.pt
-    python -m wm.ball_survival --checkpoint checkpoints/pixel_v1/step_0050000.pt --clips 256
+    python -m wm.checks.ball_survival --checkpoint checkpoints/pixel_v1/latest.pt
+    python -m wm.checks.ball_survival --checkpoint checkpoints/pixel_v1/step_0050000.pt --clips 256
 
 The definition:
 
@@ -39,11 +39,11 @@ import numpy as np
 import torch
 
 from wm import world
-from wm.ball import detect_ball
+from wm.checks.ball import detect_ball
 from wm.dataset import WindowDataset, clips_at, to_uint8
-from wm.drift import pick_clips
+from wm.checks.drift import pick_clips
 from wm.env import BALL_HEIGHT, BALL_WIDTH, raw_to_small
-from wm.gif import FPS
+from wm.tools.gif import FPS
 from wm.train import CONTEXT
 
 HORIZONS = (15, 45, 75)  # steps: 1, 3 and 5 seconds

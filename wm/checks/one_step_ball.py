@@ -1,6 +1,6 @@
 """One-step ball accuracy: after a single generated frame from real history, how far is the ball from where it should be?
 
-    python -m wm.one_step_ball --pixel checkpoints/pixel_v2_checks/step_0500000.pt \
+    python -m wm.checks.one_step_ball --pixel checkpoints/pixel_v2_checks/step_0500000.pt \
         --latent checkpoints/latent_v1/latest.pt --data data/breakout_heldout
 
 The question it answers. In rollouts the latent model's ball leaves the real ball's path sooner
@@ -48,7 +48,7 @@ import numpy as np
 import torch
 
 from wm import world
-from wm.ball_survival import ON_TRACK, ball_positions, recorded_centres
+from wm.checks.ball_survival import ON_TRACK, ball_positions, recorded_centres
 from wm.dataset import WindowDataset, clips_at, to_uint8, valid_window_starts
 from wm.train import CONTEXT
 

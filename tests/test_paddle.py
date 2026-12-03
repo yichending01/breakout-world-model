@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from wm.env import LEFT, PADDLE_ROW, RIGHT, WALL_LEFT, WALL_RIGHT, make_env, raw_to_small, resize_frame
-from wm.paddle import PLAY_LEFT, PLAY_RIGHT, Paddle, find_paddle, room_to_move
+from wm.checks.paddle import PLAY_LEFT, PLAY_RIGHT, Paddle, find_paddle, room_to_move
 
 PADDLE_COLOUR = (200, 72, 72)
 

@@ -1,7 +1,7 @@
 """Sample next frames with a trained checkpoint and save them beside what the real game showed.
 
-    python -m wm.sample_grid --checkpoint checkpoints/pixel_v1/latest.pt
-    python -m wm.sample_grid --checkpoint checkpoints/pixel_v1/step_0050000.pt --rounds 10
+    python -m wm.tools.sample_grid --checkpoint checkpoints/pixel_v1/latest.pt
+    python -m wm.tools.sample_grid --checkpoint checkpoints/pixel_v1/step_0050000.pt --rounds 10
 
 One column per window from the dataset, three rows:
     1  the frame before (the newest of the 4 past frames the model is given)
@@ -22,7 +22,7 @@ import torch
 
 from wm import sampler, world
 from wm.dataset import WindowDataset, to_uint8
-from wm.frame_grid import make_grid, save_png
+from wm.tools.frame_grid import make_grid, save_png
 from wm.train import CONTEXT
 
 

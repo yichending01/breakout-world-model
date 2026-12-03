@@ -6,12 +6,12 @@ import sys
 
 import pytest
 
-from wm import ball_by_step_chart
-from wm.ball_by_step_chart import load, spread_labels, svg, write_csv
+from page import ball_by_step_chart
+from page.ball_by_step_chart import load, spread_labels, svg, write_csv
 
 
 def results(on_track: list[float], clips: int = 8, seed: int = 0) -> dict:
-    """What `wm.ball_survival --every-step` saves, for a rollout as long as `on_track`."""
+    """What `wm.checks.ball_survival --every-step` saves, for a rollout as long as `on_track`."""
     steps = list(range(1, len(on_track) + 1))
     return {"step": 500000, "clips": clips, "seed": seed, "data": "data/breakout_heldout",
             "every_step": {"step": steps, "clips_counted": [clips] * len(steps), "real_game_ball_found": [0.95] * len(steps),

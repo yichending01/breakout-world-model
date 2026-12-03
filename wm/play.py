@@ -35,11 +35,11 @@ import numpy as np
 import torch
 
 from wm import world
-from wm.ball import detect_ball
+from wm.checks.ball import detect_ball
 from wm.dataset import to_model_range, to_uint8
 from wm.env import FIRE, LEFT, NOOP, RIGHT, make_env, resize_frame
-from wm.gif import FPS, save_gif
-from wm.paddle import PADDLE_ROWS, PLAY_LEFT, PLAY_RIGHT, find_paddle
+from wm.tools.gif import FPS, save_gif
+from wm.checks.paddle import PADDLE_ROWS, PLAY_LEFT, PLAY_RIGHT, find_paddle
 from wm.train import CONTEXT
 
 ACTION_NAMES = {NOOP: "no-op", FIRE: "fire", RIGHT: "right", LEFT: "left"}

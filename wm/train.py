@@ -4,7 +4,7 @@
     python -m wm.train --run pixel_v1 --updates 100000 --resume     # carry on from latest.pt
     python -m wm.train --run latent_v1 --latents ae_v4 --rollout-every 0 --updates 500000   # stage 2: on latents
 
-With --latents <name> the same loop trains on latents made by wm.encode_dataset
+With --latents <name> the same loop trains on latents made by wm.data.encode_dataset
 (data/breakout/latents_<name>.npy) in place of frames. Nothing about the diffusion changes:
 the U-Net takes 16 + 4 = 20 channels and returns 4, and wm.edm is called exactly as before.
 Each window's latents go through wm.latent.scale on the way in, and the preview images are
@@ -56,7 +56,7 @@ from torch.utils.data import DataLoader, RandomSampler
 
 from wm import edm, rollout, sampler
 from wm.dataset import LatentWindowDataset, WindowDataset, latent_paths, rollout_clips, to_uint8
-from wm.frame_grid import make_grid, save_png
+from wm.tools.frame_grid import make_grid, save_png
 from wm.unet import UNet
 
 CONTEXT = 4  # past frames and past actions per window; settled in the plan
@@ -93,7 +93,7 @@ def load_checkpoint(path: str | Path, device: str = "cpu", weights: str = "avera
 
     weights="average" loads the running average of the weights if the checkpoint has one,
     and the raw weights otherwise (checkpoints from before the average existed, and ones
-    made by wm.average_checkpoints or wm.export_weights, which hold a single set).
+    made by wm.tools.average_checkpoints or wm.tools.export_weights, which hold a single set).
     weights="raw" loads the raw weights of a training checkpoint.
     The checkpoint dict gains "weights_loaded": "average" or "raw", saying what was loaded.
     """
@@ -252,7 +252,7 @@ def save_checkpoint(path: Path, unet, average, updates_averaged: int, optimizer,
             "optimizer": optimizer.state_dict(),
             "scaler": scaler.state_dict(),
             "unet_settings": unet_settings,
-            "latents": latents,  # None for a model of frames; for a model of latents, which ones (see wm.encode_dataset)
+            "latents": latents,  # None for a model of frames; for a model of latents, which ones (see wm.data.encode_dataset)
             "args": vars(args),
         },
         temporary,
@@ -409,7 +409,7 @@ def main() -> None:
     parser.add_argument("--resume", action="store_true", help="continue from checkpoints/<run>/latest.pt")
     parser.add_argument("--data", default="data/breakout")
     parser.add_argument("--latents", default=None,
-                        help="train on latents of this name, made by wm.encode_dataset (such as ae_v4); default: train on frames")
+                        help="train on latents of this name, made by wm.data.encode_dataset (such as ae_v4); default: train on frames")
     parser.add_argument("--checkpoints", default="checkpoints")
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--lr", type=float, default=1e-4)

@@ -4,8 +4,9 @@ import numpy as np
 import pytest
 import torch
 
-from wm import ball_survival, rollout
-from wm.ball_survival import HORIZONS, ball_positions, ball_states, every_step, moving_like_a_ball, recorded_centres, summarize
+from wm import rollout
+from wm.checks import ball_survival
+from wm.checks.ball_survival import HORIZONS, ball_positions, ball_states, every_step, moving_like_a_ball, recorded_centres, summarize
 from wm.dataset import WindowDataset
 
 NAN = np.nan

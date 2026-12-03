@@ -4,11 +4,12 @@ import numpy as np
 import pytest
 import torch
 
-from wm import action_swap, sampler
-from wm.action_swap import MIN_GAP, WALL_MARGIN, paddle_centres, pick_windows, summarize, swap
+from wm import sampler
+from wm.checks import action_swap
+from wm.checks.action_swap import MIN_GAP, WALL_MARGIN, paddle_centres, pick_windows, summarize, swap
 from wm.dataset import WindowDataset, to_model_range
 from wm.env import LEFT, RIGHT
-from wm.paddle import find_paddle, room_to_move
+from wm.checks.paddle import find_paddle, room_to_move
 
 PADDLE_COLOUR = torch.tensor([200, 72, 72], dtype=torch.uint8)
 

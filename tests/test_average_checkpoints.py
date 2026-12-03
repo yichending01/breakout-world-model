@@ -3,7 +3,7 @@
 import pytest
 import torch
 
-from wm.average_checkpoints import average_checkpoints, average_weights
+from wm.tools.average_checkpoints import average_checkpoints, average_weights
 from wm.train import build_unet, load_checkpoint
 
 SETTINGS = {"in_channels": 15, "out_channels": 3, "hidden_channels": 64, "v_size": 256}

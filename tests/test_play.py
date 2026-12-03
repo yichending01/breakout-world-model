@@ -7,7 +7,7 @@ import pytest
 import torch
 
 from wm import play, sampler
-from wm.ball import detect_ball
+from wm.checks.ball import detect_ball
 from wm.dataset import to_model_range
 from wm.env import FIRE, LEFT, NOOP, RIGHT
 from wm.play import AutoPlayer, Game, action_from_keys, opening_frames, play_without_window
