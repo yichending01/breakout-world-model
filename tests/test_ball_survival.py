@@ -5,7 +5,7 @@ import pytest
 import torch
 
 from wm import ball_survival, rollout
-from wm.ball_survival import HORIZONS, ball_positions, ball_states, moving_like_a_ball, recorded_centres, summarize
+from wm.ball_survival import HORIZONS, ball_positions, ball_states, every_step, moving_like_a_ball, recorded_centres, summarize
 from wm.dataset import WindowDataset
 
 NAN = np.nan
@@ -174,3 +174,27 @@ def test_the_real_frames_score_as_the_real_game_does(monkeypatch, natural_datase
     found = ~np.isnan(real[..., 0])
     assert found[has_ball].mean() > 0.85  # the detector sees most real balls
     assert not found[~has_ball].any()  # and never one that is not there
+
+
+# ---- every_step ----
+
+
+def test_every_step_agrees_with_the_three_horizons_and_covers_all_steps():
+    rng = np.random.default_rng(0)
+    clips, steps = 40, max(HORIZONS)
+    centres = rng.uniform(15, 50, size=(clips, steps, 2))
+    has_ball = rng.random((clips, steps)) > 0.1
+    centres[~has_ball] = NAN
+    model = centres + rng.normal(0, 2.5, size=centres.shape)
+    model[rng.random((clips, steps)) < 0.2] = NAN
+    real = np.where(has_ball[..., None], centres, NAN)
+
+    series = every_step(model, real, centres, has_ball)
+    at_horizons = summarize(model, real, centres, has_ball)
+    assert series["step"] == list(range(1, steps + 1))
+    for name in ("on_track", "elsewhere", "stray", "no_ball", "real_game_ball_found", "clips_counted"):
+        assert len(series[name]) == steps
+        for horizon in HORIZONS:
+            assert series[name][horizon - 1] == at_horizons[str(horizon)][name]
+    for t in range(steps):
+        assert series["on_track"][t] + series["elsewhere"][t] + series["stray"][t] + series["no_ball"][t] == pytest.approx(1.0)

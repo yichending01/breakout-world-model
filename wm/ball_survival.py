@@ -26,7 +26,9 @@ How to read it: the 1-second column is the model's own doing. By 5 seconds "no b
 also contains ordinary misses: the recorded actions steer the paddle towards the real
 ball, so once the model's ball has left that path the paddle is not there to catch it.
 
-Written next to the checkpoint: ball_survival_<step>.json.
+Written next to the checkpoint, or in --out: ball_survival_<step>.json. With --every-step
+the same four shares are also saved for every step from 1 to 75, as ball_survival_steps_<step>.json,
+which shows whether two models part at once or drift apart.
 """
 
 import argparse
@@ -130,6 +132,16 @@ def summarize(model: np.ndarray, real: np.ndarray, real_centres: np.ndarray, has
     return summary
 
 
+def every_step(model: np.ndarray, real: np.ndarray, real_centres: np.ndarray, has_ball: np.ndarray) -> dict:
+    """The same shares as `summarize`, at every step: lists of length T, with the step numbers and clips counted."""
+    steps = list(range(1, model.shape[1] + 1))
+    summary = summarize(model, real, real_centres, has_ball, horizons=steps)
+    series = {"step": steps, "clips_counted": [summary[str(step)]["clips_counted"] for step in steps]}
+    for name in ("real_game_ball_found",) + STATES:
+        series[name] = [summary[str(step)][name] for step in steps]
+    return series
+
+
 @torch.no_grad()
 def run(unet, dataset: WindowDataset, skilled_frames: np.ndarray, ball_xy: np.ndarray, count: int, seed: int, batch_size: int, device: str):
     """Roll out `count` clips of the longest horizon. Returns (model positions, real positions, recorded centres, has_ball)."""
@@ -161,6 +173,8 @@ def main() -> None:
     parser.add_argument("--feedback", choices=world.FEEDBACKS, default=None,
                         help="what happens to a generated frame before it becomes history: tidied (rounded to 8-bit; for a model of "
                              "latents, decoded, rounded and encoded again) or straight. Default: tidied for frames, straight for latents")
+    parser.add_argument("--every-step", action="store_true", help="also save the shares at every step, as ball_survival_steps_<step>.json")
+    parser.add_argument("--out", default=None, help="folder for the result files; default: next to the checkpoint")
     args = parser.parse_args()
 
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -174,9 +188,14 @@ def main() -> None:
     model, real, centres, has_ball = run(unet, dataset, skilled_frames, ball_xy, args.clips, args.seed, args.batch_size, device)
     summary = summarize(model, real, centres, has_ball)
 
-    folder = Path(args.checkpoint).parent
+    folder = Path(args.out) if args.out else Path(args.checkpoint).parent
+    folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"ball_survival_{step:07d}{unet.suffix}.json"
-    out.write_text(json.dumps({"step": step, "seed": args.seed, "clips": args.clips, "feedback": unet.feedback, "horizons": summary}, indent=2) + "\n")
+    header = {"step": step, "seed": args.seed, "clips": args.clips, "feedback": unet.feedback, "data": args.data}
+    out.write_text(json.dumps({**header, "horizons": summary}, indent=2) + "\n")
+    if args.every_step:
+        steps_out = folder / f"ball_survival_steps_{step:07d}{unet.suffix}.json"
+        steps_out.write_text(json.dumps({**header, "every_step": every_step(model, real, centres, has_ball)}) + "\n")
 
     labels = {"on_track": "on the real ball's track", "elsewhere": "a ball somewhere else", "stray": "stray hit, not a ball", "no_ball": "no ball"}
     print(f"  {'':<28}" + "".join(f"{entry['seconds']:g} s".rjust(9) for entry in summary.values()))
