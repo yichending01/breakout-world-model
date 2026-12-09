@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>A Tiny Breakout World Model</title>
+<!-- The ?v= on demo.css and the three scripts at the end is changed whenever one of them changes, so
+     that a browser never pairs this page with an older copy of its stylesheet or scripts that it has kept. -->
+<link rel="stylesheet" href="demo.css?v=20">
+</head>
+<body>
+<div class="layout">
+  <!-- The list of sections is filled in by page.js from the headings below. -->
+  <nav class="toc" aria-label="Contents">
+    <details id="toc-box">
+      <summary>Contents</summary>
+      <ul id="toc-list"></ul>
+    </details>
+  </nav>
+
+  <main>
+    <header>
+      <h1>A Tiny Breakout World Model</h1>
+      <!-- The code on the left and the author on the right, on one line. -->
+      <p class="links">
+        <a href="https://github.com/yichending01/breakout-world-model">Code and weights</a>
+        <span>by <a href="https://github.com/yichending01">Yichen Ding</a></span>
+      </p>
+    </header>
+
+    <section class="demo" id="demo" aria-label="Playable demo">
+      <div class="stage" id="stage">
+        <img id="preview" src="media/play_latent.gif" alt="A scripted player playing Breakout inside the model" width="512" height="512">
+        <canvas id="screen" width="64" height="64" hidden aria-label="The game, generated frame by frame"></canvas>
+      </div>
+
+      <!-- Before play: the button under the clip. demo.js hides this once the game is live. -->
+      <div class="launch" id="overlay">
+        <button type="button" id="play" class="primary">Play it yourself</button>
+        <p class="small" id="load-note">Loads the model into your browser (about 25 MB in all).</p>
+        <div class="progress" id="progress" hidden><div id="bar"></div></div>
+        <p class="small">There is no game engine. The world model generates every frame based on the last 4 frames and actions.</p>
+      </div>
+
+      <div class="pad" id="pad" hidden>
+        <button type="button" data-key="left" aria-label="Move left">&#9664;</button>
+        <button type="button" data-key="fire" class="fire">Fire</button>
+        <button type="button" data-key="right" aria-label="Move right">&#9654;</button>
+      </div>
+
+      <div class="status" id="status" hidden>
+        <span id="readout" aria-live="off"></span>
+        <button type="button" id="restart" class="quiet">Restart</button>
+      </div>
+      <p class="hint" id="hint" hidden><span class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> or <kbd>A</kbd> <kbd>D</kbd> move the paddle. <kbd>Space</kbd> fires. <kbd>R</kbd> restarts. </span>The game starts with no ball, so fire first. The model has no idea of lives or of the game ending: when the ball is lost, fire again.</p>
+      <p class="hint warn" id="slow" hidden></p>
+      <p class="hint warn" id="error" hidden></p>
+    </section>
+
+    <!--
+      DRAFT. Anything in class="todo" shows highlighted on the page. It is either a sentence that was not in
+      the owner's draft and is waiting for their wording, or a graphic that has not been made yet.
+      Search for "todo" before publishing.
+    -->
+    <article>
+      <section class="intro">
+        <p>I built a tiny action-conditioned world model of Atari Breakout. It builds on <a href="https://arxiv.org/abs/2405.12399">DIAMOND</a>, applied to a single game and trained on a laptop GPU. The model contains just 3.2 million weights. It takes in the last 4 frames and the last 4 button presses and generates the next 64×64 frame. By feeding its own frames back in, it becomes a playable game.</p>
+        <p>I trained two versions of the model to compare pixel diffusion with latent diffusion. Currently, most image and video generators use latent diffusion, because latents are cheaper to generate. However, latent representations run the risk of losing small details. Breakout is a good comparison test, because it relies on a key small detail: the ball.</p>
+        <p>I find that the latent version follows button presses just as well as the pixel version and runs three times as fast on a CPU.<sup class="note-ref">1</sup> <small class="sidenote"><sup>1</sup> The game above is the latent version, since it is the one the browser can run in real time.</small> But its ball leaves the real ball's path sooner: after one second it is still on the correct path in 70% of trials, against 82% for the pixel version. To find the cause, I tested the latent version's two parts, the autoencoder and the diffusion model. My tests ruled out the autoencoder and traced the source to the specific structure of the diffusion model's prediction error. Random error of the same magnitude had almost no effect on the ball's position. The tests are described in <a href="#diagnosing-the-drift">Diagnosing the Drift</a> below.</p>
+
+        <figure class="natural">
+          <div class="scroll-x"><img src="media/rollout_three.gif" alt="Four clips of five seconds, in three rows: the real game, the pixel version and the latent version. A white ring follows the real ball in every row. In the pixel row the ball stays in the ring in most clips. In the latent row it leaves the ring sooner." width="808" height="668" loading="lazy"></div>
+          <figcaption>Clips from 4 games not in the training set. The models are given the same action sequence and starting frames. A 3px ring is drawn around the ball's true position.</figcaption>
+        </figure>
+      </section>
+
+      <section>
+        <h2 id="data">Data</h2>
+        <p>The training set is 300,000 frames of Breakout from 315 games, played in the <a href="https://ale.farama.org/">Arcade Learning Environment</a> and shrunk to 64×64.<sup class="note-ref">2</sup> <small class="sidenote"><sup>2</sup> Frames are downsampled by area averaging: each pixel of the 64×64 frame is the mean of the screen pixels it covers. Other ways of shrinking can drop the ball.</small> I keep one frame for every 4 of the emulator's, which is 15 frames a second, and for each frame the button pressed at that moment: nothing, fire, right, or left.</p>
+        <p>For evaluation, I use a separate set of 60,000 frames from 70 other games that the models never trained on. Every number on this page is measured on these unseen games unless stated otherwise.</p>
+        <p>A scripted player produced all of the games. It switches between moving the paddle to where the ball will land and pressing buttons at random, with about a third of its presses being random. Without the random presses, the frames alone would predict the paddle's next move, and the model could learn to ignore the button presses.</p>
+        <figure class="natural">
+          <div class="scroll-x"><img src="media/players.gif" alt="Two clips of real Breakout play side by side, eight seconds each. On the left, a player that only moves the paddle to where the ball will land: the paddle is under the ball each time it comes down. On the right, the player that made the data: for stretches marked in orange it presses buttons at random, and the paddle wanders away from the ball or sits against a wall." width="536" height="312" loading="lazy"></div>
+          <figcaption>Left: the scripted player with its random presses turned off, which was not used. Right: the player that made the data, outlined in orange while its presses are random.</figcaption>
+        </figure>
+      </section>
+
+      <section>
+        <h2 id="architecture">Architecture</h2>
+
+        <p>Both versions use the same diffusion method, U-Net architecture, data, and 500,000 training updates. The only difference is what the diffusion model generates: the frame itself, or its latent. Additionally, generating latents requires an autoencoder trained beforehand to encode frames to latents and decode them back. Feeding generated outputs back into the model is called a rollout. A rollout starts from 4 real frames, and after 4 steps the model sees only its own outputs, so any small error in one output is part of the next input.</p>
+
+        <figure>
+          <div class="scroll-x"><img class="anim" src="media/diagram_versions.svg?v=2" alt="An animation of the two versions as loops. Pixel version: the last 4 frames and buttons go into the diffusion model, which makes the next frame, and that frame joins the last 4. Latent version: an encoder turns the 4 start frames into latents once; the model makes the next latent, which joins the last 4; a decoder draws each new latent on the screen." width="808" height="396" loading="lazy"></div>
+          <figcaption>The two versions run the same loop with the same diffusion model design. The latent version adds an encoder, used only on the 4 start frames, and a decoder that turns each generated latent into the frame shown on screen. Generated latents are fed back directly, without decoding. Each latent is 16×16×4, drawn as its four channels in a 2×2 grid.</figcaption>
+        </figure>
+
+        <h3 id="the-diffusion-model">The Diffusion Model</h3>
+        <p>The diffusion model generates the next frame from noise, conditioned on the previous 4 frames and actions. Its denoiser is a U-Net with 4 levels of 64 channels, 2 residual blocks per level, and no attention (the configuration <a href="https://arxiv.org/abs/2405.12399">DIAMOND</a> uses for Atari). This totals 3.2 million weights. The previous 4 frames are concatenated with the noisy frame along the channel dimension. The noise level and the previous 4 actions are embedded into a single vector, which conditions every residual block through adaptive group normalization.<sup class="note-ref">3</sup> <small class="sidenote"><sup>3</sup> Each action indexes a learned 64-dimensional embedding. The four are concatenated, added to a Fourier-feature embedding of the noise level, and passed through a 2-layer MLP.</small> Training uses the EDM formulation of diffusion (<a href="https://arxiv.org/abs/2206.00364">Karras et al., 2022</a>), and sampling takes 3 Euler steps per frame. I also use an exponential moving average of the weights (decay 0.9999), for the reason given in <a href="#a-training-lesson">A Training Lesson</a>.</p>
+
+        <h3 id="the-autoencoder">The Autoencoder</h3>
+        <p>For the latent version, I train an autoencoder that compresses each 64×64×3 frame into a 16×16×4 latent, a 12× reduction. The encoder and decoder each have 4 convolutional layers with 128 hidden channels. The autoencoder is trained to reconstruct its input and is then frozen.</p>
+
+        <figure class="natural">
+          <div class="scroll-x"><img src="media/latent.png" alt="Three panels. A Breakout frame with the ball as a red dot in the middle of the screen; four small grey pictures, the four channels of its latent, each with a few cells that stand out where the ball is and where the paddle is; and the frame rebuilt from them, which looks the same as the first." width="800" height="312" loading="lazy"></div>
+          <figcaption>A real frame, the four channels of its latent in grey, and the frame reconstructed by the decoder.</figcaption>
+        </figure>
+
+        <p>The autoencoder underwent a few design iterations. My first pass contained 3 layers each in the encoder and decoder, 64 hidden channels, and a simple squared loss. After training, it reconstructed every aspect of a frame accurately except for the ball, which was often blurred or missing. I measured how often the autoencoder lost the ball by implementing a ball detector that looks only at images (no game state). The detector finds the ball in 95.3% of real frames, so that is the ceiling. When run on the reconstructed frames of my first autoencoder, it detected a ball in only 86.0% of frames. I made three changes to close this gap.</p>
+
+        <p><strong>1. More hidden channels.</strong> I doubled the hidden channels in every layer from 64 to 128. This gives the encoder and decoder more capacity to keep fine detail, while the latent stays the same size. Detection rate rose 86.0% → 89.4%.</p>
+        <p><strong>2. Ball-weighted loss.</strong> Since a ball covers only a few pixels, it counts negligibly when using a plain squared loss. I gave the ball's pixels 20 times more weight, which raises the ball's share of the loss from 0.1% to 2%. The ball's position comes from the emulator and is used only in this loss. The diffusion model never sees it. Detection rate rose 89.4% → 92.4%.</p>
+        <figure>
+          <div class="scroll-x"><img class="anim" src="media/diagram_weight.svg" alt="An animation in two states. A close-up of the ball, a grid showing how much each pixel's error counts, and the ball's share of the loss. With every pixel counted once the ball is 0.1% of the loss. With the 4 ball pixels counted 20 times it is 1.9%." width="808" height="262" loading="lazy"></div>
+          <figcaption>A frame where the ball covers 4 pixels. Depending on where it sits in the image, it can cover 2 to 6 pixels.</figcaption>
+        </figure>
+        <p><strong>3. One more layer.</strong> Originally, the last layer of the encoder halved the image resolution and reduced the number of channels to 4 in one pass. I added a fourth layer so that the image halving and the channel reduction could be split into separate steps. I also added a fourth layer to the decoder. Detection rate rose 92.4% → 94.8%.</p>
+        <figure>
+          <div class="scroll-x"><img class="anim" src="media/diagram_layers.svg" alt="An animation of the autoencoder's layers as blocks, before and after the change. Before, the encoder goes from 32 by 32 with 128 channels straight to the 16 by 16 latent with 4. After, a 16 by 16 block with 128 channels sits in between, and the decoder has an extra 64 by 64 block before the rebuilt frame." width="808" height="276" loading="lazy"></div>
+          <figcaption>The autoencoder before and after. Each block is the picture after one layer.</figcaption>
+        </figure>
+
+        <p>Together, the three changes bring the detector's score to 94.8%, within 0.5 percentage points of the 95.3% ceiling. The figure below shows the ball as each version reconstructs it.</p>
+
+        <figure class="natural">
+          <div class="scroll-x"><img src="media/autoencoder_ball.png" alt="A grid of close-ups of the ball. In the real frame it is two or three sharp pixels. Rebuilt by the first two autoencoders it is a dim orange smear. With ball pixels weighted it is red again but ringed with stray pixels. With one more layer it matches the real frame." width="648" height="448" loading="lazy"></div>
+          <figcaption>In the first two iterations the ball is still dim and blurred. Multiplying the ball's error by 20 brightens the color but keeps stray pixels. Adding the extra layers finally isolates the ball. The bottom row is an example of a case where the detector fails to find the ball in one of the reconstructions; the ball is the green spot beside the bricks.</figcaption>
+        </figure>
+      </section>
+
+      <section>
+        <h2 id="evaluation">Evaluation</h2>
+        <p>I evaluate the two versions on speed and on accuracy. My world model is meant to be played, so what matters for accuracy is whether it reproduces the game's dynamics. Image-level error metrics are a poor measure of this because the ball covers only a few pixels and a frame with the ball missing or misplaced still scores almost perfectly. Therefore, I test the dynamics directly in two ways. The first is whether the model responds correctly to button presses. The second is whether the generated ball follows the real ball's trajectory.</p>
+
+        <h3 id="speed">Speed</h3>
+        <p>Latent diffusion is preferred for its efficiency, so I start with what the latent version gains in speed.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th></th><th class="num">Pixel</th><th class="num">Latent</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Training, 500,000 updates on the GPU</td><td class="num">about 12 hours</td><td class="num">about 5.5 hours</td></tr>
+              <tr><td>Inference, one frame on the GPU</td><td class="num">28 ms</td><td class="num">28 ms</td></tr>
+              <tr><td>Inference, one frame on the CPU</td><td class="num">66 ms</td><td class="num">20 ms</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-note">Latent training time includes 30 minutes for the autoencoder.<br>GPU: NVIDIA GeForce RTX 3070 Ti Laptop GPU, 8 GB<br>CPU: Intel Core i7-12700H (12th generation)</p>
+        <p>The latent version's U-Net works on a grid with 16 times fewer cells, which makes training more than twice as fast and CPU inference three times as fast. On the GPU the two are equal. With one frame at a time, most of the time goes to a fixed cost the GPU pays for each operation, however little work the operation does, so the smaller grid saves almost nothing.</p>
+
+        <h3 id="button-presses">Button Presses</h3>
+        <p>Breakout has two kinds of button action: moving the paddle and serving the ball. Both the pixel and latent versions reproduce these actions with high accuracy, as measured by the following tests.</p>
+        <p><strong>Paddle test.</strong> The model generates the next frame twice from the same 4 frames and the same noise, once with left as the last action and once with right. In the real game the two paddles end up 10 pixels apart. In this test, a trial passes if they are at least 5 pixels apart.</p>
+        <p><strong>Serve test.</strong> Starting from frames with no ball, the model is given fire as the next action, and a ball should appear on the next frame. Additionally, as a control, it is given 10 steps with no button pressed, and no ball should appear.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th></th><th class="num">Pixel</th><th class="num">Latent</th><th class="num">Real game</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Paddle trials passed</td><td class="num">100%</td><td class="num">100%</td><td class="num">100%</td></tr>
+              <tr><td>Average distance between the two paddles</td><td class="num">9.7 px</td><td class="num">9.7 px</td><td class="num">10 px</td></tr>
+              <tr><td>Fire serves a ball</td><td class="num">99.0%</td><td class="num">93.5%</td><td class="num">100%</td></tr>
+              <tr><td>A ball appears with no button pressed</td><td class="num">3.0%</td><td class="num">0.0%</td><td class="num">0%</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="tracking-the-ball">Tracking the Ball</h3>
+        <p>Both versions are much less accurate on the ball than on button presses. During a rollout, the generated ball drifts noticeably away from the path the real ball takes. The ball is also what separates the two versions: the latent model's ball drifts much sooner than the pixel model's.</p>
+        <p>I quantified drift in 1,024 rollouts of 5 seconds each. Each rollout starts from 4 real frames and is given the button presses recorded from a real game. The emulator records the ball's position at every step. Each generated frame is classified as one of three states. <strong>On the real ball's path</strong> means there is a generated ball within 3 pixels of the real one. <strong>A ball somewhere else</strong> means there is a generated ball more than 3 pixels from the real one.<sup class="note-ref">4</sup> <small class="sidenote"><sup>4</sup> A detection more than 3 pixels from the real ball counts as a ball only if it moves like one: it must be detected in at least 3 consecutive frames, moving 1 to 8 pixels per frame. The real ball moves 1.2 to 5.4 pixels per frame.</small> <strong>No ball</strong> means the detector finds no ball in the frame.</p>
+
+        <figure class="natural">
+          <div class="scroll-x"><img src="media/ball_states.png" alt="Three generated frames, one for each state. On the real ball's path: the detected ball is inside a white ring drawn round the real ball's position. A ball somewhere else: the detected ball is well outside the ring. No ball: the ring is there and nothing is detected." width="608" height="248" loading="lazy"></div>
+          <figcaption>One generated frame in each state. The white ring is 3px in radius and drawn where the real ball is. The orange box marks the ball the detector found.</figcaption>
+        </figure>
+
+        <p>The table below gives the share of rollouts in which the ball is on the real ball's path for each version.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Ball on the real ball's path</th><th class="num">Step 1</th><th class="num">Step 5</th><th class="num">Step 10</th><th class="num">1 s</th><th class="num">2 s</th><th class="num">3 s</th><th class="num">5 s</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Pixel</td><td class="num">95.9%</td><td class="num">92.8%</td><td class="num">86.3%</td><td class="num">81.8%</td><td class="num">70.8%</td><td class="num">60.7%</td><td class="num">45.7%</td></tr>
+              <tr><td>Latent</td><td class="num">95.5%</td><td class="num">90.2%</td><td class="num">78.4%</td><td class="num">69.8%</td><td class="num">52.3%</td><td class="num">40.5%</td><td class="num">30.0%</td></tr>
+              <tr><td>Real game</td><td class="num">96.5%</td><td class="num">95.9%</td><td class="num">95.5%</td><td class="num">95.8%</td><td class="num">96.0%</td><td class="num">95.8%</td><td class="num">95.5%</td></tr>
+              <tr><td>Gap, in percentage points</td><td class="num">0.5</td><td class="num">2.6</td><td class="num">7.8</td><td class="num">12.0</td><td class="num">18.6</td><td class="num">20.2</td><td class="num">15.7</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-note">One second is 15 steps. The real game row shows the result when the detector is run on the real frames. It finds the ball in about 96% of real frames, so this row is the ceiling. </p>
+        <p>The results at longer horizons come with a caveat. The recorded button presses move the paddle to where the real ball is. Once a generated ball has left the real path, the paddle may not catch it, and the ball falls out of play. The model is then correct to show no ball. The figures at 3 and 5 seconds therefore include these ordinary misses along with the drift that caused them. For this reason, the one-second figures are the cleanest measure of the models themselves.</p>
+        <p>The chart below splits the rollouts by state at every step.</p>
+
+        <figure>
+          <div class="chart-card"><img src="media/ball_by_step.svg?v=2" alt="Three line charts over 5 seconds of rollout, each with a line for the pixel model, the latent model and the real game. On the real ball's path: both models start at 96%; the pixel model falls to 46% and the latent model to 30%, while the real game stays near 96%. A ball somewhere else: the latent model rises to 31%, the pixel model to 25%; the real game stays at 0%. No ball: both models rise together to about 30%; the real game stays near 4%." width="800" height="400" loading="lazy"></div>
+          <figcaption>1,024 rollouts of 5 seconds for each version. A fourth case is left out: a detection away from the real ball that does not move like a ball, such as a bright spot that stays in place or appears in a single frame. It is under 1% of rollouts after one second. By 5 seconds it reaches 3% for the pixel version and 7% for the latent version.</figcaption>
+        </figure>
+
+        <p>After one second, the two versions have no ball almost equally often: 6.8% of rollouts for the pixel version and 7.6% for the latent version. The difference is in balls somewhere else, 11.2% against 21.9%. In the first second, the latent version loses the ball outright about as often as the pixel version does. Its extra errors are balls in the wrong place, i.e., drift.</p>
+      </section>
+
+      <section>
+        <h2 id="diagnosing-the-drift">Diagnosing the Drift</h2>
+        <p>The last section showed that the latent version's ball drifts sooner than the pixel version's. This section looks for the cause. The latent version differs from the pixel version in two parts, the autoencoder and the diffusion model, and the error could come from either. It could also arise in a single step, or only build up as generated latents are fed back over a rollout. The tests below separate these cases.</p>
+
+        <h3 id="one-step-test">One-Step Test</h3>
+        <p>The first test removes the rollout and compares the two parts directly. I have the pixel and latent versions each predict the next frame from the same 4 real frames and actions. I also take the real next frame and use the autoencoder to encode then decode it with no diffusion model involved. For all three results I measure the distance between the generated ball and the real ball's position, over 10,000 trials. If the autoencoder were the root cause, a real frame passed through it would already show drift from the ball's true position.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Frame</th><th class="num">Median distance</th><th class="num">90th percentile</th><th class="num">Within 1 pixel</th><th class="num">No ball found</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Real frame through the autoencoder</td><td class="num">0.01 px</td><td class="num">0.04 px</td><td class="num">99.1%</td><td class="num">0.9%</td></tr>
+              <tr><td>Pixel version, one step</td><td class="num">0.01 px</td><td class="num">0.07 px</td><td class="num">98.8%</td><td class="num">0.4%</td></tr>
+              <tr><td>Latent version, one step</td><td class="num">0.08 px</td><td class="num">0.32 px</td><td class="num">96.9%</td><td class="num">1.6%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>The autoencoder alone places the ball within 0.01 pixels of the real one, the same as the pixel version. The latent version places it 0.08 pixels away. Therefore, the autoencoder is not what moves the ball, and the error comes from the diffusion model's prediction of the next latent. This test also shows that the error difference is present after a single step, not just as a buildup over a rollout.</p>
+
+        <h3 id="noise-test">Noise Test</h3>
+        <p>The one-step test traces the error to the latent diffusion model. Using the same 10,000 trials, I calculate that the latent generated by the diffusion model differs from the true next latent (the real next frame passed through the encoder) by 1.3% of the latent distribution's standard deviation. There are two possibilities. Either any error of that size moves the ball by 0.08 pixels, or this particular error does. To tell them apart, I add random noise of the same size to the true next latent, decode it, and measure the ball's distance as before.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Latent given to the decoder</th><th class="num">Median distance</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>The true latent</td><td class="num">0.009 px</td></tr>
+              <tr><td>The true latent, plus random noise the size of the model's error</td><td class="num">0.012 px</td></tr>
+              <tr><td>The true latent, plus random noise 4 times that size</td><td class="num">0.032 px</td></tr>
+              <tr><td>The latent the model predicted</td><td class="num">0.084 px</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Random noise of the same size moves the ball to 0.012 pixels, barely more than the 0.009 pixels of the true latent with no noise. Noise 4 times as large gives 0.032 pixels, still less than half of the 0.084 pixels for the latent the model predicted. So the decoder is not sensitive to error of this size in general. The diffusion model's error has a specific structure that displaces the ball. I checked the model's RMSE in the 3×3 block of latent cells around the ball compared to the rest of the latent, and found that the error was 8 times as large in that block. The model gets most of the latent right and the ball's position wrong.</p>
+
+        <h3 id="rounding-test">Rounding Test</h3>
+        <p>The previous two tests ignore rollout and observe a small one-step error of 0.08 pixels for the latent model. They don't investigate how a small error can compound so that only 70% of generated frames have a ball within 3 pixels of the real ball after just one second (15 steps) of rollout.</p>
+        <p>One hypothesis is that generated latents, once fed back, fall outside the distribution of the latents the model was trained on. The diffusion model could predict less accurately when fed out-of-distribution latents. In this test, as a simple way of pulling the generated latents back towards the training distribution, I ensure they encode 8-bit pixel values like a real frame. I change the rollout so that each generated latent is decoded to a frame, the frame is rounded to 8-bit color, and the result is encoded again before it is fed back.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Ball on the real ball's path</th><th class="num">After 1 s</th><th class="num">After 3 s</th><th class="num">After 5 s</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Latent, no rounding</td><td class="num">69.8%</td><td class="num">40.5%</td><td class="num">30.0%</td></tr>
+              <tr><td>Latent, rounded</td><td class="num">67.9%</td><td class="num">33.6%</td><td class="num">20.5%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Unfortunately, rounding makes the latent version much worse. In comparison, for the pixel version, rounding every frame changes the result by less than half a percentage point. The question of how the one-step error grows over a rollout remains open.</p>
+
+        <p>From these three tests, I diagnose that the latent version's additional error in the ball's position arises in the diffusion model and is present at the first step. Furthermore, the error is structured: it is concentrated in the latent cells around the ball, and it displaces the ball far more than random noise of the same magnitude.</p>
+      </section>
+
+      <section>
+        <h2 id="a-training-lesson">A Training Lesson</h2>
+        <p>While training the pixel diffusion model, I encountered an unexpected obstacle, and I share my solution here.</p>
+        <p>For each training run, I save checkpoints of the weights every 10,000 updates. Early in training the pixel version, I realized the serve action worked at some checkpoints and failed at others. Pressing fire on an empty screen would serve a ball in 98% of trials at one checkpoint and in 14% at the next, while the loss fell smoothly. The instability was likely a symptom of rareness: a serve from an empty screen appears in about one training window in 800, so the loss gives it little weight.</p>
+        <p>Using an exponential moving average of the weights fixed this. With averaging on, a ball is served in more than 97% of trials at every checkpoint thereafter. Weight averaging is standard in diffusion models, though DIAMOND's paper and released code do not use it.</p>
+
+        <figure>
+          <div class="chart-card"><img src="media/serve_by_checkpoint.svg" alt="Two charts over 500,000 training updates. Above, the share of trials in which fire serves a ball swings between 1% and 99% from one checkpoint to the next for the first 250,000 updates, then stays near 99% once weight averaging is on. Below, the training loss falls smoothly throughout." width="800" height="520" loading="lazy"></div>
+          <figcaption>Every checkpoint saved during training, 10,000 updates apart.</figcaption>
+        </figure>
+
+        <p>Though averaging was implemented to stabilize the serve, it also improved how well the model tracks the ball. The table below compares the weights with and without averaging. Averaging improved tracking about as much as doubling the number of training updates did.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Ball on the real ball's path</th><th class="num">After 1 s</th><th class="num">After 3 s</th><th class="num">After 5 s</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>250,000 updates</td><td class="num">70.6%</td><td class="num">37.5%</td><td class="num">20.5%</td></tr>
+              <tr><td>500,000 updates</td><td class="num">76.7%</td><td class="num">47.7%</td><td class="num">33.6%</td></tr>
+              <tr><td>500,000 updates, averaged weights</td><td class="num">81.8%</td><td class="num">60.7%</td><td class="num">45.7%</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h2 id="limitations">Limitations</h2>
+        <p>A tiny world model is bound to have its limitations. Here are just a few.</p>
+        <p><strong>No lives or game over.</strong> The model has no concept of lives or of the game ending. The score it displays changes during play but is not accurate.</p>
+        <p><strong>Generalization gap.</strong> Both versions keep the ball on the real ball's path 8 to 13 percentage points less often on new games than on the games they were trained on.</p>
+        <p><strong>Few training runs.</strong> The latent and pixel versions were each trained once, so the variation between runs is not measured.</p>
+      </section>
+
+      <section>
+        <h2 id="future-research">Future Research</h2>
+        <p>The tests in this post locate the latent version's error but do not fully explain it. The next step is to find out why the diffusion model misplaces the ball when it predicts latents. Two results suggest the error can be reduced. The same diffusion model places the ball accurately when it generates pixels, and the autoencoder alone preserves the ball's position. This means the latents contain the necessary information but the diffusion model fails to predict it. I see two ways forward. The first is to change the diffusion model's architecture, which follows a design made for pixels (inspired by DIAMOND), so that it is better suited to latents. The second is to change the latent representation: the autoencoder was trained only to reconstruct frames, and nothing in that training favors latents in which the ball's position is easy to predict. I will cover both in a follow-up post.</p>
+      </section>
+
+    </article>
+  </main>
+</div>
+<script src="demo.js?v=8"></script>
+<script src="page.js?v=9"></script>
+<script src="zoom.js?v=1"></script>
+</body>
+</html>

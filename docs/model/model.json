@@ -1,0 +1,30 @@
+{
+  "model": "model.onnx",
+  "start_window": "start_window.bin",
+  "start_frame": "start_frame.png",
+  "window_shape": [
+    1,
+    4,
+    4,
+    16,
+    16
+  ],
+  "frame_shape": [
+    1,
+    3,
+    64,
+    64
+  ],
+  "context": 4,
+  "actions": {
+    "noop": 0,
+    "fire": 1,
+    "right": 2,
+    "left": 3
+  },
+  "steps_per_second": 15,
+  "kind": "latents",
+  "feedback": "straight",
+  "update": 500000,
+  "bytes": 14756468
+}

@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 808 262" role="img" aria-label="What counting ball pixels 20 times does. With plain squared error every pixel counts once and the ball is a thousandth of the loss. With the ball's error multiplied by 20 it is about 20 times that.">
+<style>
+  text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 13px; fill: #e9e7e2; }
+  .soft { fill: #a09d96; } .accent { fill: #ec6d43; } .small { font-size: 11px; } .head { font-weight: 650; letter-spacing: 0.04em; }
+  .mid { text-anchor: middle; } .end { text-anchor: end; } .big { font-size: 44px; font-weight: 650; }
+  .box { fill: #1b1d21; stroke: #4a4d55; stroke-width: 1; }
+  .hot { fill: none; stroke: #ec6d43; stroke-width: 1.6; }
+  .wire { fill: none; stroke: #6b6e76; stroke-width: 1.2; } .wire.on { stroke: #ec6d43; stroke-width: 1.6; }
+  .tip { fill: #6b6e76; } .tip.on { fill: #ec6d43; }
+  .skip { fill: none; stroke: #6b6e76; stroke-width: 1; stroke-dasharray: 2 4; } .skip.on { stroke: #ec6d43; }
+  .edge { fill: none; stroke: #4a4d55; stroke-width: 1; } .edge.made { stroke: #ec6d43; }
+  .empty { fill: none; stroke: #4a4d55; stroke-width: 1; stroke-dasharray: 3 3; }
+  .rule { stroke: #282a2f; stroke-width: 1; } .dot { fill: #ec6d43; }
+  image { image-rendering: pixelated; }
+
+  .p0 { opacity: 0; }
+  .p1 { opacity: 1; }
+  @keyframes p0 { 0% { opacity: 0; } 5.00% { opacity: 0; } 10.00% { opacity: 1; } 50.00% { opacity: 1; } 55.00% { opacity: 0; } 100.00% { opacity: 0; } }
+  .p0 { animation: p0 6.8s linear infinite; }
+  @keyframes p1 { 0% { opacity: 1; } 5.00% { opacity: 0; } 50.00% { opacity: 0; } 55.00% { opacity: 0; } 60.00% { opacity: 1; } 100.00% { opacity: 1; } }
+  .p1 { animation: p1 6.8s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<rect width="808" height="262" rx="8" fill="#131518"/>
+<text x="24" y="34" class="soft small">a real frame, 12 pixels across</text>
+<g class=""><image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAIAAADZF8uwAAAAIElEQVR42mNgGORAmJ1dmJ0dU5wJmWMtKmotKsowwgAADKkBD9vRdkAAAAAASUVORK5CYII=" x="24" y="44" width="168" height="168" preserveAspectRatio="none"/><rect x="24" y="44" width="168" height="168" class="edge"/></g>
+<text x="236" y="34" class="soft small">how much each pixel's error counts</text>
+<rect x="236" y="44" width="14" height="14" class="box"/>
+<rect x="250" y="44" width="14" height="14" class="box"/>
+<rect x="264" y="44" width="14" height="14" class="box"/>
+<rect x="278" y="44" width="14" height="14" class="box"/>
+<rect x="292" y="44" width="14" height="14" class="box"/>
+<rect x="306" y="44" width="14" height="14" class="box"/>
+<rect x="320" y="44" width="14" height="14" class="box"/>
+<rect x="334" y="44" width="14" height="14" class="box"/>
+<rect x="348" y="44" width="14" height="14" class="box"/>
+<rect x="362" y="44" width="14" height="14" class="box"/>
+<rect x="376" y="44" width="14" height="14" class="box"/>
+<rect x="390" y="44" width="14" height="14" class="box"/>
+<rect x="236" y="58" width="14" height="14" class="box"/>
+<rect x="250" y="58" width="14" height="14" class="box"/>
+<rect x="264" y="58" width="14" height="14" class="box"/>
+<rect x="278" y="58" width="14" height="14" class="box"/>
+<rect x="292" y="58" width="14" height="14" class="box"/>
+<rect x="306" y="58" width="14" height="14" class="box"/>
+<rect x="320" y="58" width="14" height="14" class="box"/>
+<rect x="334" y="58" width="14" height="14" class="box"/>
+<rect x="348" y="58" width="14" height="14" class="box"/>
+<rect x="362" y="58" width="14" height="14" class="box"/>
+<rect x="376" y="58" width="14" height="14" class="box"/>
+<rect x="390" y="58" width="14" height="14" class="box"/>
+<rect x="236" y="72" width="14" height="14" class="box"/>
+<rect x="250" y="72" width="14" height="14" class="box"/>
+<rect x="264" y="72" width="14" height="14" class="box"/>
+<rect x="278" y="72" width="14" height="14" class="box"/>
+<rect x="292" y="72" width="14" height="14" class="box"/>
+<rect x="306" y="72" width="14" height="14" class="box"/>
+<rect x="320" y="72" width="14" height="14" class="box"/>
+<rect x="334" y="72" width="14" height="14" class="box"/>
+<rect x="348" y="72" width="14" height="14" class="box"/>
+<rect x="362" y="72" width="14" height="14" class="box"/>
+<rect x="376" y="72" width="14" height="14" class="box"/>
+<rect x="390" y="72" width="14" height="14" class="box"/>
+<rect x="236" y="86" width="14" height="14" class="box"/>
+<rect x="250" y="86" width="14" height="14" class="box"/>
+<rect x="264" y="86" width="14" height="14" class="box"/>
+<rect x="278" y="86" width="14" height="14" class="box"/>
+<rect x="292" y="86" width="14" height="14" class="box"/>
+<rect x="306" y="86" width="14" height="14" class="box"/>
+<rect x="320" y="86" width="14" height="14" class="box"/>
+<rect x="334" y="86" width="14" height="14" class="box"/>
+<rect x="348" y="86" width="14" height="14" class="box"/>
+<rect x="362" y="86" width="14" height="14" class="box"/>
+<rect x="376" y="86" width="14" height="14" class="box"/>
+<rect x="390" y="86" width="14" height="14" class="box"/>
+<rect x="236" y="100" width="14" height="14" class="box"/>
+<rect x="250" y="100" width="14" height="14" class="box"/>
+<rect x="264" y="100" width="14" height="14" class="box"/>
+<rect x="278" y="100" width="14" height="14" class="box"/>
+<rect x="292" y="100" width="14" height="14" class="box"/>
+<g class="p1"><rect x="292" y="100" width="14" height="14" fill="#ec6d43"/><text x="299.0" y="110.5" class="mid" style="font-size: 9px; fill: #0c0d0f; font-weight: 700">20</text></g>
+<rect x="306" y="100" width="14" height="14" class="box"/>
+<g class="p1"><rect x="306" y="100" width="14" height="14" fill="#ec6d43"/><text x="313.0" y="110.5" class="mid" style="font-size: 9px; fill: #0c0d0f; font-weight: 700">20</text></g>
+<rect x="320" y="100" width="14" height="14" class="box"/>
+<rect x="334" y="100" width="14" height="14" class="box"/>
+<rect x="348" y="100" width="14" height="14" class="box"/>
+<rect x="362" y="100" width="14" height="14" class="box"/>
+<rect x="376" y="100" width="14" height="14" class="box"/>
+<rect x="390" y="100" width="14" height="14" class="box"/>
+<rect x="236" y="114" width="14" height="14" class="box"/>
+<rect x="250" y="114" width="14" height="14" class="box"/>
+<rect x="264" y="114" width="14" height="14" class="box"/>
+<rect x="278" y="114" width="14" height="14" class="box"/>
+<rect x="292" y="114" width="14" height="14" class="box"/>
+<g class="p1"><rect x="292" y="114" width="14" height="14" fill="#ec6d43"/><text x="299.0" y="124.5" class="mid" style="font-size: 9px; fill: #0c0d0f; font-weight: 700">20</text></g>
+<rect x="306" y="114" width="14" height="14" class="box"/>
+<g class="p1"><rect x="306" y="114" width="14" height="14" fill="#ec6d43"/><text x="313.0" y="124.5" class="mid" style="font-size: 9px; fill: #0c0d0f; font-weight: 700">20</text></g>
+<rect x="320" y="114" width="14" height="14" class="box"/>
+<rect x="334" y="114" width="14" height="14" class="box"/>
+<rect x="348" y="114" width="14" height="14" class="box"/>
+<rect x="362" y="114" width="14" height="14" class="box"/>
+<rect x="376" y="114" width="14" height="14" class="box"/>
+<rect x="390" y="114" width="14" height="14" class="box"/>
+<rect x="236" y="128" width="14" height="14" class="box"/>
+<rect x="250" y="128" width="14" height="14" class="box"/>
+<rect x="264" y="128" width="14" height="14" class="box"/>
+<rect x="278" y="128" width="14" height="14" class="box"/>
+<rect x="292" y="128" width="14" height="14" class="box"/>
+<rect x="306" y="128" width="14" height="14" class="box"/>
+<rect x="320" y="128" width="14" height="14" class="box"/>
+<rect x="334" y="128" width="14" height="14" class="box"/>
+<rect x="348" y="128" width="14" height="14" class="box"/>
+<rect x="362" y="128" width="14" height="14" class="box"/>
+<rect x="376" y="128" width="14" height="14" class="box"/>
+<rect x="390" y="128" width="14" height="14" class="box"/>
+<rect x="236" y="142" width="14" height="14" class="box"/>
+<rect x="250" y="142" width="14" height="14" class="box"/>
+<rect x="264" y="142" width="14" height="14" class="box"/>
+<rect x="278" y="142" width="14" height="14" class="box"/>
+<rect x="292" y="142" width="14" height="14" class="box"/>
+<rect x="306" y="142" width="14" height="14" class="box"/>
+<rect x="320" y="142" width="14" height="14" class="box"/>
+<rect x="334" y="142" width="14" height="14" class="box"/>
+<rect x="348" y="142" width="14" height="14" class="box"/>
+<rect x="362" y="142" width="14" height="14" class="box"/>
+<rect x="376" y="142" width="14" height="14" class="box"/>
+<rect x="390" y="142" width="14" height="14" class="box"/>
+<rect x="236" y="156" width="14" height="14" class="box"/>
+<rect x="250" y="156" width="14" height="14" class="box"/>
+<rect x="264" y="156" width="14" height="14" class="box"/>
+<rect x="278" y="156" width="14" height="14" class="box"/>
+<rect x="292" y="156" width="14" height="14" class="box"/>
+<rect x="306" y="156" width="14" height="14" class="box"/>
+<rect x="320" y="156" width="14" height="14" class="box"/>
+<rect x="334" y="156" width="14" height="14" class="box"/>
+<rect x="348" y="156" width="14" height="14" class="box"/>
+<rect x="362" y="156" width="14" height="14" class="box"/>
+<rect x="376" y="156" width="14" height="14" class="box"/>
+<rect x="390" y="156" width="14" height="14" class="box"/>
+<rect x="236" y="170" width="14" height="14" class="box"/>
+<rect x="250" y="170" width="14" height="14" class="box"/>
+<rect x="264" y="170" width="14" height="14" class="box"/>
+<rect x="278" y="170" width="14" height="14" class="box"/>
+<rect x="292" y="170" width="14" height="14" class="box"/>
+<rect x="306" y="170" width="14" height="14" class="box"/>
+<rect x="320" y="170" width="14" height="14" class="box"/>
+<rect x="334" y="170" width="14" height="14" class="box"/>
+<rect x="348" y="170" width="14" height="14" class="box"/>
+<rect x="362" y="170" width="14" height="14" class="box"/>
+<rect x="376" y="170" width="14" height="14" class="box"/>
+<rect x="390" y="170" width="14" height="14" class="box"/>
+<rect x="236" y="184" width="14" height="14" class="box"/>
+<rect x="250" y="184" width="14" height="14" class="box"/>
+<rect x="264" y="184" width="14" height="14" class="box"/>
+<rect x="278" y="184" width="14" height="14" class="box"/>
+<rect x="292" y="184" width="14" height="14" class="box"/>
+<rect x="306" y="184" width="14" height="14" class="box"/>
+<rect x="320" y="184" width="14" height="14" class="box"/>
+<rect x="334" y="184" width="14" height="14" class="box"/>
+<rect x="348" y="184" width="14" height="14" class="box"/>
+<rect x="362" y="184" width="14" height="14" class="box"/>
+<rect x="376" y="184" width="14" height="14" class="box"/>
+<rect x="390" y="184" width="14" height="14" class="box"/>
+<rect x="236" y="198" width="14" height="14" class="box"/>
+<rect x="250" y="198" width="14" height="14" class="box"/>
+<rect x="264" y="198" width="14" height="14" class="box"/>
+<rect x="278" y="198" width="14" height="14" class="box"/>
+<rect x="292" y="198" width="14" height="14" class="box"/>
+<rect x="306" y="198" width="14" height="14" class="box"/>
+<rect x="320" y="198" width="14" height="14" class="box"/>
+<rect x="334" y="198" width="14" height="14" class="box"/>
+<rect x="348" y="198" width="14" height="14" class="box"/>
+<rect x="362" y="198" width="14" height="14" class="box"/>
+<rect x="376" y="198" width="14" height="14" class="box"/>
+<rect x="390" y="198" width="14" height="14" class="box"/>
+<text x="236" y="230" class="soft small p0">every pixel counts once</text>
+<text x="236" y="230" class="small accent p1">the 4 ball pixels count 20 times</text>
+<text x="452" y="34" class="soft small">the ball's share of the loss</text>
+<text x="452" y="96" class="big p0">0.1%</text><text x="452" y="96" class="big accent p1">1.9%</text>
+<text x="452" y="124" class="soft p0">4 pixels out of 4,096</text>
+<text x="452" y="124" class="soft p1">4 × 20 = 80 out of 4,172</text>
+<text x="452" y="150" class="soft small">if every pixel were equally wrong</text>
+<text x="452" y="196" class="soft p0">Erasing the ball costs almost nothing.</text>
+<text x="452" y="196" class="soft p1">Erasing the ball is no longer free.</text>
+</svg>

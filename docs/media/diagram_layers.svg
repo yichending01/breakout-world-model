@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 808 276" role="img" aria-label="The autoencoder's layers. The encoder goes from the 64 by 64 frame down to the 16 by 16 latent with 4 channels, and the decoder back up. One layer was added on each side: one that squeezes 128 channels to 4, and one at full size before the picture.">
+<style>
+  text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 13px; fill: #e9e7e2; }
+  .soft { fill: #a09d96; } .accent { fill: #ec6d43; } .small { font-size: 11px; } .head { font-weight: 650; letter-spacing: 0.04em; }
+  .mid { text-anchor: middle; } .end { text-anchor: end; } .big { font-size: 44px; font-weight: 650; }
+  .box { fill: #1b1d21; stroke: #4a4d55; stroke-width: 1; }
+  .hot { fill: none; stroke: #ec6d43; stroke-width: 1.6; }
+  .wire { fill: none; stroke: #6b6e76; stroke-width: 1.2; } .wire.on { stroke: #ec6d43; stroke-width: 1.6; }
+  .tip { fill: #6b6e76; } .tip.on { fill: #ec6d43; }
+  .skip { fill: none; stroke: #6b6e76; stroke-width: 1; stroke-dasharray: 2 4; } .skip.on { stroke: #ec6d43; }
+  .edge { fill: none; stroke: #4a4d55; stroke-width: 1; } .edge.made { stroke: #ec6d43; }
+  .empty { fill: none; stroke: #4a4d55; stroke-width: 1; stroke-dasharray: 3 3; }
+  .rule { stroke: #282a2f; stroke-width: 1; } .dot { fill: #ec6d43; }
+  image { image-rendering: pixelated; }
+
+  .p0 { opacity: 0; }
+  .p1 { opacity: 1; }
+  @keyframes p0 { 0% { opacity: 0; } 5.00% { opacity: 0; } 10.00% { opacity: 1; } 50.00% { opacity: 1; } 55.00% { opacity: 0; } 100.00% { opacity: 0; } }
+  .p0 { animation: p0 6.8s linear infinite; }
+  @keyframes p1 { 0% { opacity: 1; } 5.00% { opacity: 0; } 50.00% { opacity: 0; } 55.00% { opacity: 0; } 60.00% { opacity: 1; } 100.00% { opacity: 1; } }
+  .p1 { animation: p1 6.8s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<rect width="808" height="276" rx="8" fill="#131518"/>
+<g class=""><rect x="98" y="46" width="10" height="128" class="box"/>
+<text x="103.0" y="194" class="small mid">64×64</text><text x="103.0" y="209" class="small mid">×3</text></g>
+<g class=""><rect x="144" y="46" width="44" height="128" class="box"/>
+<text x="166.0" y="194" class="small mid">64×64</text><text x="166.0" y="209" class="small mid">×128</text></g>
+<g class=""><rect x="222" y="78" width="44" height="64" class="box"/>
+<text x="244.0" y="162" class="small mid">32×32</text><text x="244.0" y="177" class="small mid">×128</text></g>
+<g class="p1"><rect x="300" y="94" width="44" height="32" class="box"/>
+<rect x="300" y="94" width="44" height="32" class="hot"/><text x="322.0" y="84" class="small mid accent">added</text>
+<text x="322.0" y="146" class="small mid">16×16</text><text x="322.0" y="161" class="small mid">×128</text></g>
+<g class=""><rect x="378" y="94" width="12" height="32" fill="#e9e7e2" stroke="#e9e7e2"/>
+<text x="384.0" y="146" class="small mid">16×16</text><text x="384.0" y="161" class="small mid">×4</text></g>
+<g class=""><rect x="424" y="94" width="44" height="32" class="box"/>
+<text x="446.0" y="146" class="small mid">16×16</text><text x="446.0" y="161" class="small mid">×128</text></g>
+<g class=""><rect x="502" y="78" width="44" height="64" class="box"/>
+<text x="524.0" y="162" class="small mid">32×32</text><text x="524.0" y="177" class="small mid">×128</text></g>
+<g class="p1"><rect x="580" y="46" width="44" height="128" class="box"/>
+<rect x="580" y="46" width="44" height="128" class="hot"/><text x="602.0" y="36" class="small mid accent">added</text>
+<text x="602.0" y="194" class="small mid">64×64</text><text x="602.0" y="209" class="small mid">×128</text></g>
+<g class=""><rect x="658" y="46" width="10" height="128" class="box"/>
+<text x="663.0" y="194" class="small mid">64×64</text><text x="663.0" y="209" class="small mid">×3</text></g>
+<path d="M112 110h28" class="wire"/>
+<path d="M190 110h28" class="wire"/>
+<path d="M392 110h28" class="wire"/>
+<path d="M470 110h28" class="wire"/>
+<g class="p1"><path d="M268 110h28M346 110h28M548 110h28M626 110h28" class="wire"/></g>
+<g class="p0"><path d="M268 110H376M548 110H656" class="wire"/></g>
+<text x="103" y="30" class="small mid">frame</text><text x="384" y="80" class="small mid head">latent</text><text x="663" y="30" class="small mid">rebuilt</text>
+<text x="239" y="226" class="soft small mid">encoder</text><text x="529" y="226" class="soft small mid">decoder</text>
+<text x="24" y="256" class="soft p0">Before: one encoder layer both halves the grid and squeezes 128 channels to 4.</text>
+<text x="24" y="256" class="soft p1">After: one layer halves and a new one squeezes. The decoder gets a new full-size layer before the picture.</text>
+</svg>
