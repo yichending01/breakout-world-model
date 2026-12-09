@@ -139,6 +139,24 @@ def test_the_four_shares_add_up_to_one():
         assert entry["real_game_ball_found"] == 1.0
 
 
+def test_the_real_frames_are_put_in_the_same_four_states_and_their_shares_add_up_to_one():
+    # 4 clips with a real ball. The detector finds it in clip 0, misses it in clip 1, and in clips 2 and 3
+    # fires 20 pixels away: on a dot that travels like a ball in clip 2, on one that stays put in clip 3.
+    steps = 15
+    centres = np.zeros((4, steps, 2))
+    centres[..., 0], centres[..., 1] = 30.0, 10.0 + 2.0 * np.arange(steps)
+    real = centres.copy()
+    real[1] = NAN
+    real[2, :, 0] += 20.0
+    real[3] = (50.0, 50.0)
+    entry = summarize(np.full((4, steps, 2), NAN), real, centres, np.ones((4, steps), dtype=bool), horizons=(15,))["15"]
+    assert [entry[name] for name in ball_survival.REAL_STATES.values()] == [0.25, 0.25, 0.25, 0.25]
+    assert list(ball_survival.REAL_STATES) == list(ball_survival.STATES)
+    # Scored as if a model had produced them, the same frames get the same shares.
+    as_model = summarize(real, real, centres, np.ones((4, steps), dtype=bool), horizons=(15,))["15"]
+    assert all(as_model[name] == entry[saved_as] for name, saved_as in ball_survival.REAL_STATES.items())
+
+
 # ---- the whole test, with stand-in rollouts ----
 
 
@@ -193,7 +211,7 @@ def test_every_step_agrees_with_the_three_horizons_and_covers_all_steps():
     series = every_step(model, real, centres, has_ball)
     at_horizons = summarize(model, real, centres, has_ball)
     assert series["step"] == list(range(1, steps + 1))
-    for name in ("on_track", "elsewhere", "stray", "no_ball", "real_game_ball_found", "clips_counted"):
+    for name in ("on_track", "elsewhere", "stray", "no_ball", "real_game_ball_found", "real_game_elsewhere", "real_game_stray", "real_game_no_ball", "clips_counted"):
         assert len(series[name]) == steps
         for horizon in HORIZONS:
             assert series[name][horizon - 1] == at_horizons[str(horizon)][name]

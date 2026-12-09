@@ -50,13 +50,36 @@ def test_a_file_without_every_step_results_is_refused(tmp_path):
 # ---- svg and write_csv ----
 
 
-def test_the_chart_has_a_line_for_each_model_in_each_panel_and_the_real_game_once():
+def with_real_states(data: dict) -> dict:
+    """The same results with the real game's other two states, as wm.checks.ball_survival now saves them."""
+    steps = len(data["every_step"]["step"])
+    data["every_step"].update({"real_game_elsewhere": [0.0] * steps, "real_game_stray": [0.0] * steps, "real_game_no_ball": [0.05] * steps})
+    return data
+
+
+def test_the_chart_has_a_line_for_each_model_and_for_the_real_game_in_each_panel():
+    runs = {"pixel": with_real_states(results([0.9, 0.8, 0.7] * 10)), "latent": with_real_states(results([0.9, 0.7, 0.5] * 10))}
+    chart = svg(runs, "8 rollouts")
+    assert chart.count('<path d="M') == 9  # three panels of three lines
+    assert chart.count('class="line real"') == 4  # one in each panel and its legend entry
+    assert "70%" in chart and "50%" in chart  # the last values, written at the ends of the lines
+    assert ">95%<" in chart and ">5%<" in chart and ">0%<" in chart  # and the real game's: on the path, no ball, elsewhere
+    assert "8 rollouts" in chart
+
+
+def test_a_result_file_without_the_real_games_other_states_has_its_line_in_the_first_panel_only():
     runs = {"pixel": results([0.9, 0.8, 0.7] * 10), "latent": results([0.9, 0.7, 0.5] * 10)}
     chart = svg(runs, "8 rollouts")
-    assert chart.count('<path d="M') == 7  # three panels of two lines, and the real game in the first
+    assert chart.count('<path d="M') == 7
     assert chart.count('class="line real"') == 2  # its line and its legend entry
-    assert "70%" in chart and "50%" in chart  # the last values, written at the ends of the lines
-    assert "8 rollouts" in chart
+
+
+def test_each_axis_has_its_own_title_and_the_legend_names_the_real_game_plainly():
+    runs = {"pixel": results([0.9, 0.8, 0.7] * 10), "latent": results([0.9, 0.7, 0.5] * 10)}
+    chart = svg(runs, "8 rollouts")
+    assert f'text-anchor="middle">{ball_by_step_chart.X_TITLE}</text>' in chart
+    assert f'rotate(-90)" text-anchor="middle">{ball_by_step_chart.Y_TITLE}</text>' in chart  # up the left side
+    assert ">Real game</text>" in chart and "same detector" not in chart
 
 
 def test_the_chart_follows_the_reader_unless_a_theme_is_fixed():
@@ -78,6 +101,14 @@ def test_the_table_has_one_row_a_step_and_the_gap_in_points(tmp_path):
     assert float(rows[1]["pixel_on_track"]) == 0.8 and float(rows[1]["latent_on_track"]) == 0.6
     assert [float(row["on_track_gap_points"]) for row in rows] == [5.0, 20.0]
     assert float(rows[0]["seconds"]) == pytest.approx(1 / 15, abs=1e-3)
+    assert float(rows[0]["real_game_ball_found"]) == 0.95 and "real_game_no_ball" not in rows[0]
+
+
+def test_the_table_has_the_real_games_other_states_when_the_results_do(tmp_path):
+    runs = {"pixel": with_real_states(results([0.9, 0.8])), "latent": with_real_states(results([0.85, 0.6]))}
+    write_csv(tmp_path / "table.csv", runs)
+    rows = list(csv.DictReader((tmp_path / "table.csv").open()))
+    assert float(rows[0]["real_game_no_ball"]) == 0.05 and float(rows[0]["real_game_elsewhere"]) == 0.0
 
 
 # ---- main ----
@@ -91,7 +122,8 @@ def test_main_writes_the_chart_and_the_table(tmp_path, monkeypatch, capsys):
     ball_by_step_chart.main()
     assert out.read_text().startswith("<svg") and out.with_suffix(".csv").exists()
     printed = capsys.readouterr().out
-    assert "games neither model trained on" in printed and "step 15" in printed
+    assert "8 rollouts of 1 second each" in printed and "step 15" in printed
+    assert "8 rollouts of 1 second each" in out.read_text()
 
 
 def test_main_refuses_two_runs_on_different_clips(tmp_path, monkeypatch):

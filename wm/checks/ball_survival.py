@@ -20,7 +20,9 @@ The definition:
     pixels from the last; the real ball moves 1.2 to 5.4 pixels a step. A stuck dot and
     random speckle both fail it.
   * The real game's own score with the same detector is reported as the reference. It
-    is about 96%, not 100%, because a ball passing over bricks cannot be seen.
+    is about 96%, not 100%, because a ball passing over bricks cannot be seen. The real
+    frames are also put in the other three states, saved as real_game_elsewhere,
+    real_game_stray and real_game_no_ball, so the rest of the 100% is accounted for.
 
 How to read it: the 1-second column is the model's own doing. By 5 seconds "no ball"
 also contains ordinary misses: the recorded actions steer the paddle towards the real
@@ -50,6 +52,8 @@ ON_TRACK = 3.0  # pixels between the model's ball and the recorded ball
 MIN_STEP, MAX_STEP = 1.0, 8.0  # pixels a ball may move from one frame to the next
 MIN_RUN = 3  # detections in a row that make a moving ball
 STATES = ("on_track", "elsewhere", "stray", "no_ball")
+# The same states for the real frames. "On track" keeps the name it has always been saved under.
+REAL_STATES = {"on_track": "real_game_ball_found", "elsewhere": "real_game_elsewhere", "stray": "real_game_stray", "no_ball": "real_game_no_ball"}
 
 
 def recorded_centres(ball_xy: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -119,12 +123,12 @@ def summarize(model: np.ndarray, real: np.ndarray, real_centres: np.ndarray, has
     model and real are detector positions (N, T, 2) for the generated and the real frames.
     """
     states = ball_states(model, real_centres)
-    with np.errstate(invalid="ignore"):
-        real_found = ~np.isnan(real[..., 0]) & (np.linalg.norm(real - real_centres, axis=-1) <= ON_TRACK)
+    real_states = ball_states(real, real_centres)
     summary = {}
     for step in horizons:
         counted = has_ball[:, step - 1]
-        entry = {"seconds": round(step / FPS, 1), "clips_counted": int(counted.sum()), "real_game_ball_found": float(real_found[:, step - 1][counted].mean())}
+        entry = {"seconds": round(step / FPS, 1), "clips_counted": int(counted.sum())}
+        entry.update({saved_as: float(real_states[name][:, step - 1][counted].mean()) for name, saved_as in REAL_STATES.items()})
         entry.update({name: float(states[name][:, step - 1][counted].mean()) for name in STATES})
         summary[str(step)] = entry
     return summary
@@ -135,7 +139,7 @@ def every_step(model: np.ndarray, real: np.ndarray, real_centres: np.ndarray, ha
     steps = list(range(1, model.shape[1] + 1))
     summary = summarize(model, real, real_centres, has_ball, horizons=steps)
     series = {"step": steps, "clips_counted": [summary[str(step)]["clips_counted"] for step in steps]}
-    for name in ("real_game_ball_found",) + STATES:
+    for name in tuple(REAL_STATES.values()) + STATES:
         series[name] = [summary[str(step)][name] for step in steps]
     return series
 

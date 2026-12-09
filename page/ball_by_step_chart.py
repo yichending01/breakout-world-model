@@ -6,9 +6,11 @@
         --latent checkpoints/ball_by_step/latent/ball_survival_steps_0500000.json --out checkpoints/ball_by_step/ball_by_step.svg
 
 Three small panels with one shared scale, one per state of wm.checks.ball_survival: the ball is on the real
-ball's path, a ball is somewhere else, there is no ball. Each has a line for the pixel model and one
-for the latent model; the first panel also shows what the same detector scores on the real game.
-The question the chart answers is whether the two models part at once or drift apart.
+ball's path, a ball is somewhere else, there is no ball. Each has a line for the pixel model, one for
+the latent model, and one for the real game's own frames put through the same detector, which is the
+most a model could score (a result file from before the real game's other states were saved has that
+line in the first panel only). The question the chart answers is whether the two models part at once
+or drift apart.
 
 Written as an SVG and as a CSV with the same numbers. By default the SVG follows the reader's light or
 dark setting; --theme dark or --theme light fixes its colours (the page in docs/ is always dark).
@@ -23,9 +25,13 @@ from wm.env import FPS
 
 PANELS = (("on_track", "On the real ball's path"), ("elsewhere", "A ball somewhere else"), ("no_ball", "No ball"))
 SERIES = (("pixel", "Pixel model"), ("latent", "Latent model"))
-WIDTH, HEIGHT = 800, 400  # the page's column is 808 wide, so the text is read at the size it is written
-PANEL_W, PANEL_H, PANEL_GAP = 196, 240, 56
-LEFT, TOP = 52, 112
+REAL = ("real", "Real game")
+# Where wm.checks.ball_survival saves the real game's share of each state.
+REAL_SERIES = {"on_track": "real_game_ball_found", "elsewhere": "real_game_elsewhere", "no_ball": "real_game_no_ball"}
+WIDTH, HEIGHT = 800, 400  # drawn for a column about this wide, so the text is read near the size it is written
+PANEL_W, PANEL_H, PANEL_GAP = 196, 240, 50
+LEFT, TOP = 66, 112  # the left margin holds the axis title, turned on its side, and the percentages
+X_TITLE, Y_TITLE = "Seconds into the rollout", "Share of rollouts"
 
 LIGHT = ("--surface: #ffffff; --text: #191919; --text-2: #666666; --grid: #e8e8e8; --axis: #bdbdbd; "
          "--pixel: #257de0; --latent: #f47230; --real: #9a9a9a;")
@@ -42,7 +48,7 @@ RULES = """
   .chart .axis { stroke: var(--axis); stroke-width: 1; }
   .chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   .chart .pixel { stroke: var(--pixel); } .chart .latent { stroke: var(--latent); } .chart .real { stroke: var(--real); }
-  .chart .dot.pixel { fill: var(--pixel); } .chart .dot.latent { fill: var(--latent); }
+  .chart .dot.pixel { fill: var(--pixel); } .chart .dot.latent { fill: var(--latent); } .chart .dot.real { fill: var(--real); }
   .chart .dot { stroke: var(--surface); stroke-width: 2; }
 """
 
@@ -78,6 +84,12 @@ def spread_labels(ys: list[float], gap: float) -> list[float]:
     return placed
 
 
+def real_game(runs: dict[str, dict], state: str) -> list[float] | None:
+    """The real game's share of `state` at every step, or None if the result file does not have it.
+    The real frames are the same for both runs, so the pixel run's copy is the one read."""
+    return runs["pixel"]["every_step"].get(REAL_SERIES[state])
+
+
 def svg(runs: dict[str, dict], subtitle: str, theme: str = "auto") -> str:
     """The whole chart. `runs` maps "pixel" and "latent" to what `load` returns; `theme` is one of THEMES."""
     steps = runs["pixel"]["every_step"]["step"]
@@ -94,7 +106,7 @@ def svg(runs: dict[str, dict], subtitle: str, theme: str = "auto") -> str:
            f'<text x="{LEFT}" y="50">{subtitle}</text>']
     # Legend: a short line for each series, and the reference.
     x = LEFT
-    for key, label in SERIES + (("real", "Real game, same detector"),):
+    for key, label in SERIES + (REAL,):
         out.append(f'<line x1="{x}" y1="74" x2="{x + 22}" y2="74" class="line {key}"/><text x="{x + 28}" y="78">{label}</text>')
         x += 46 + 7.5 * len(label)
 
@@ -111,15 +123,19 @@ def svg(runs: dict[str, dict], subtitle: str, theme: str = "auto") -> str:
             x = x_of(left, step)
             out.append(f'<line x1="{x:.1f}" y1="{TOP + PANEL_H}" x2="{x:.1f}" y2="{TOP + PANEL_H + 4}" class="axis"/>')
             out.append(f'<text x="{x:.1f}" y="{TOP + PANEL_H + 18}" text-anchor="middle">{second} s</text>')
-        if state == "on_track":
-            out.append(f'<path d="{path(left, runs["pixel"]["every_step"]["real_game_ball_found"])}" class="line real"/>')
-        ends = [runs[key]["every_step"][state][-1] for key, _ in SERIES]
-        label_ys = spread_labels([y_of(v) for v in ends], 15)
-        for (key, _), value, label_y in zip(SERIES, ends, label_ys):
-            out.append(f'<path d="{path(left, runs[key]["every_step"][state])}" class="line {key}"/>')
-            out.append(f'<circle cx="{x_of(left, last):.1f}" cy="{y_of(value):.1f}" r="4" class="dot {key}"/>')
-            out.append(f'<text x="{x_of(left, last) + 9:.1f}" y="{label_y + 4:.1f}" class="value">{value * 100:.0f}%</text>')
-    out.append(f'<text x="{LEFT}" y="{HEIGHT - 14}">Seconds into the rollout ({FPS} steps a second). Share of clips where the real game has a ball at that step.</text>')
+        # The real game first, so the models' lines are drawn over it.
+        lines = [(key, runs[key]["every_step"][state]) for key, _ in SERIES]
+        if real_game(runs, state) is not None:
+            lines.insert(0, (REAL[0], real_game(runs, state)))
+        label_ys = spread_labels([y_of(values[-1]) for _, values in lines], 15)
+        for (key, values), label_y in zip(lines, label_ys):
+            out.append(f'<path d="{path(left, values)}" class="line {key}"/>')
+            out.append(f'<circle cx="{x_of(left, last):.1f}" cy="{y_of(values[-1]):.1f}" r="4" class="dot {key}"/>')
+            out.append(f'<text x="{x_of(left, last) + 9:.1f}" y="{label_y + 4:.1f}"{"" if key == REAL[0] else " class=\"value\""}>{values[-1] * 100:.0f}%</text>')
+    # One title for each axis: time under the three panels, the share up the left side.
+    middle_x, middle_y = LEFT + (len(PANELS) * PANEL_W + (len(PANELS) - 1) * PANEL_GAP) / 2, TOP + PANEL_H / 2
+    out.append(f'<text x="{middle_x:.1f}" y="{HEIGHT - 12}" text-anchor="middle">{X_TITLE}</text>')
+    out.append(f'<text transform="translate(16 {middle_y:.1f}) rotate(-90)" text-anchor="middle">{Y_TITLE}</text>')
     out.append("</svg>")
     return "\n".join(out) + "\n"
 
@@ -128,9 +144,10 @@ def write_csv(path: Path, runs: dict[str, dict]) -> None:
     steps = runs["pixel"]["every_step"]["step"]
     with path.open("w", newline="") as file:
         writer = csv.writer(file)
-        writer.writerow(["step", "seconds", "real_game_ball_found"] + [f"{key}_{state}" for key, _ in SERIES for state, _ in PANELS] + ["on_track_gap_points"])
+        real = {REAL_SERIES[state]: real_game(runs, state) for state, _ in PANELS if real_game(runs, state) is not None}
+        writer.writerow(["step", "seconds", *real] + [f"{key}_{state}" for key, _ in SERIES for state, _ in PANELS] + ["on_track_gap_points"])
         for i, step in enumerate(steps):
-            row = [step, round(step / FPS, 3), round(runs["pixel"]["every_step"]["real_game_ball_found"][i], 4)]
+            row = [step, round(step / FPS, 3)] + [round(values[i], 4) for values in real.values()]
             row += [round(runs[key]["every_step"][state][i], 4) for key, _ in SERIES for state, _ in PANELS]
             gap = runs["pixel"]["every_step"]["on_track"][i] - runs["latent"]["every_step"]["on_track"][i]
             writer.writerow(row + [round(100 * gap, 1)])
@@ -148,8 +165,8 @@ def main() -> None:
     for key in ("clips", "seed", "data"):
         if runs["pixel"].get(key) != runs["latent"].get(key):
             raise SystemExit(f"the two runs differ in {key}: {runs['pixel'].get(key)} against {runs['latent'].get(key)}")
-    where = "games neither model trained on" if "heldout" in str(runs["pixel"].get("data", "")) else str(runs["pixel"].get("data", ""))
-    subtitle = f"{runs['pixel']['clips']:,} rollouts on {where}, both models at {runs['pixel']['step']:,} updates"
+    seconds = len(runs["pixel"]["every_step"]["step"]) / FPS
+    subtitle = f"{runs['pixel']['clips']:,} rollouts of {seconds:g} second{'' if seconds == 1 else 's'} each"
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(svg(runs, subtitle, args.theme))
