@@ -2,7 +2,7 @@
 
 ### [Read the blog post and play it in your browser →](https://yichending01.github.io/breakout-world-model/)
 
-![A scripted player playing Breakout inside the model](docs/media/play_latent.gif)
+![A scripted player playing Breakout inside the model](docs/media/play_latent_448.gif)
 
 A tiny action-conditioned diffusion world model of Atari Breakout. It builds on [DIAMOND](https://arxiv.org/abs/2405.12399), applied to a single game and trained on a laptop GPU. It takes the last 4 frames and button presses and generates the next 64×64 frame; fed its own frames back, it becomes a playable game. There are two versions: one generates pixels, the other generates the latents of a small autoencoder. The blog post compares them.
 
